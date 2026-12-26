@@ -50,14 +50,27 @@ async function until(what, check, seconds = 60) {
   throw new Error(`toujours pas après ${seconds} s : ${what}${error ? ` (${error.message.slice(0, 300)})` : ''}`);
 }
 
+/** Nombre de couleurs au milieu de l'écran : une seule, ou presque, tant que la page n'est pas dessinée. */
+async function colors() {
+  const { stdout: image } = await execute('adb', ['exec-out', 'screencap'], { encoding: 'buffer', maxBuffer: 64 << 20 });
+  const [width, height] = [image.readUInt32LE(0), image.readUInt32LE(4)];
+  const pixels = image.length - 4 * width * height; // après l'en-tête
+  const found = new Set();
+  for (let y = height >> 2; y < 0.7 * height; y += 5) {
+    for (let x = 40; x < width - 40; x += 5) found.add(image.readUInt32LE(pixels + 4 * (y * width + x)));
+  }
+  return found.size;
+}
+
 /** Photographie l'écran. Si c'est cette page qu'il montre, attend qu'elle soit dessinée. */
 let shots = 0;
 async function shot(name, page) {
-  await page?.(`Promise.race([
-    new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
-    new Promise((_, no) => setTimeout(no, 10000, new Error('page figée'))),
-  ]).then(() => true)`);
   await sleep(1000); // fin des animations
+  if (page) {
+    const start = Date.now();
+    await until(`« ${name} » dessinée`, async () => await colors() > 8, 30);
+    if (Date.now() - start > 2000) console.log(`  « ${name} » dessinée après ${Math.round((Date.now() - start) / 1000)} s`);
+  }
   const { stdout } = await execute('adb', ['exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 64 << 20 });
   shots += 1;
   await writeFile(`${captures}/${String(shots).padStart(2, '0')}-${name}.png`, stdout);
@@ -71,6 +84,13 @@ async function explain() {
   for (const command of [`dumpsys activity processes ${APP} | grep -E "ProcessRecord|adj|State"`, `dumpsys jobscheduler ${APP}`, 'ps -A -o PID,ARGS | grep vigifuite']) {
     console.log(`\n$ ${command}\n${(await shell(command).catch((e) => e.message)).split('\n').slice(0, 60).join('\n')}`);
   }
+  await open();
+  const { settings: { welcomed, paused }, services, alerts, monitor } = await api(await attach(), 'GET', 'state');
+  console.log(JSON.stringify({
+    welcomed, paused, monitor,
+    services: services.map(({ name, domain, since }) => ({ name, domain, since })),
+    alerts: alerts.map(({ subject, past, status, level, detectedAt, reports }) => ({ subject, past, status, level, detectedAt, reports })),
+  }, null, 1));
 }
 
 /** Ce qui est affiché à l'écran, toutes applications confondues. */
@@ -90,6 +110,12 @@ const touch = async (pattern) => {
   const { x, y } = await visible(pattern);
   await shell(`input tap ${x} ${y}`);
 };
+/** Fait défiler l'écran jusqu'à ce texte. */
+const reach = (pattern) => until(`${pattern} en faisant défiler`, async () => {
+  const found = (await screen()).some((e) => pattern.test(e.text));
+  if (!found) await shell('input swipe 500 1500 500 700 400');
+  return found;
+});
 const key = (name) => shell(`input keyevent ${name}`);
 
 const processes = async () => (await shell('ps -A -o ARGS')).split('\n');
@@ -280,10 +306,11 @@ async function permissions(page) {
   if (sdk >= 31) {
     await press(page, 'Ouvrir la page');
     await until("les paramètres d'Android", async () => await front() === 'com.android.settings');
-    for (let i = 0; i < 3; i += 1) await shell('input swipe 500 1500 500 300 300');
+    const option = /^(Gérer|Suspendre) .*inutilisée$/; // son nom dépend de la version d'Android
+    await reach(option);
     await shot('parametres');
-    console.log((await screen()).map((e) => e.text).filter(Boolean).join(' | '));
-    await touch(/inutilisée/i);
+    console.log(`  Android nomme cette option « ${(await visible(option)).text} »`);
+    await touch(option);
     await key('KEYCODE_BACK');
     await until("la mise en pause évitée", async () => (await allowed(page)).unused);
   }
@@ -319,7 +346,7 @@ async function killed() {
   const page = await attach();
   const before = await page('location.origin');
   await sleep(10_000);
-  await inApp('kill -9 $(pidof libvigifuite.so)');
+  await shell('kill -9 $(pidof libvigifuite.so)');
   const next = await until('un nouveau moteur', async () => {
     const other = await attach();
     return await other('location.origin') !== before && other;
@@ -361,7 +388,7 @@ try {
   await final(modern);
   console.log('\nTout fonctionne.');
 } catch (error) {
-  await explain();
+  await explain().catch((e) => console.log(e.message));
   throw error;
 } finally {
   source.close();

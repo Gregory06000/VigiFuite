@@ -89,8 +89,8 @@ jobs:
         if: matrix.conteneur
         timeout-minutes: 15
         run: |
-          sudo apt-get update -qq && sudo apt-get install -qq adb "linux-modules-extra-$(uname -r)" > /dev/null
-          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get update -qq && sudo apt-get install -qq adb > /dev/null
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder || { grep -i binder "/boot/config-$(uname -r)"; exit 1; }
           docker run --detach --privileged --publish 127.0.0.1:5555:5555 ${{ matrix.conteneur }} \
             androidboot.redroid_width=1080 androidboot.redroid_height=2400 androidboot.redroid_dpi=420 > emulateur.log
           pret() {
