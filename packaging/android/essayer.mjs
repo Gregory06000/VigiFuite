@@ -1,11 +1,10 @@
 // Essaie l'application sur un téléphone émulé, comme le ferait un utilisateur : premier
 // lancement, autorisations, fuite apprise application fermée, fichiers, réglages.
 //
-//   node packaging/android/essayer.mjs dist captures [abi]
+//   node packaging/android/essayer.mjs dist captures
 //
 // Il faut Node.js 22, adb et un émulateur démarré et réglé en français. L'essai efface
-// les données de VigiFuite qui s'y trouvent. « abi » impose l'un des trois moteurs de
-// l'application, par exemple arm64-v8a, si l'émulateur sait le faire tourner.
+// les données de VigiFuite qui s'y trouvent.
 //
 // Sous Android 11 et avant, le navigateur intégré des émulateurs est trop ancien pour
 // l'interface. L'essai vérifie alors qu'elle l'annonce, puis se passe d'elle.
@@ -17,7 +16,7 @@ import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-const [dist, captures, abi] = process.argv.slice(2);
+const [dist, captures] = process.argv.slice(2);
 const APP = 'fr.vigifuite.app';
 const DAY = 24 * 3600e3;
 
@@ -51,12 +50,27 @@ async function until(what, check, seconds = 60) {
   throw new Error(`toujours pas après ${seconds} s : ${what}${error ? ` (${error.message.slice(0, 300)})` : ''}`);
 }
 
+/** Photographie l'écran. Si c'est cette page qu'il montre, attend qu'elle soit dessinée. */
 let shots = 0;
-async function shot(name) {
+async function shot(name, page) {
+  await page?.(`Promise.race([
+    new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+    new Promise((_, no) => setTimeout(no, 10000, new Error('page figée'))),
+  ]).then(() => true)`);
   await sleep(1000); // fin des animations
   const { stdout } = await execute('adb', ['exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 64 << 20 });
   shots += 1;
   await writeFile(`${captures}/${String(shots).padStart(2, '0')}-${name}.png`, stdout);
+}
+
+/** Affiche ce qui peut expliquer un échec. */
+async function explain() {
+  await shot('echec').catch(() => {});
+  const log = await adb('logcat', '-d', 'VigiFuite:V', 'AndroidRuntime:E', 'DEBUG:F', 'libc:F', 'chromium:E', '*:S').catch(() => '');
+  console.log(log.split('\n').slice(-80).join('\n'));
+  for (const command of [`dumpsys activity processes ${APP} | grep -E "ProcessRecord|adj|State"`, `dumpsys jobscheduler ${APP}`, 'ps -A -o PID,ARGS | grep vigifuite']) {
+    console.log(`\n$ ${command}\n${(await shell(command).catch((e) => e.message)).split('\n').slice(0, 60).join('\n')}`);
+  }
 }
 
 /** Ce qui est affiché à l'écran, toutes applications confondues. */
@@ -135,8 +149,8 @@ const source = createServer((request, response) => {
 });
 await new Promise((resolve) => { source.listen(8790, resolve); });
 const settings = [
-  'VIGIFUITE_SOURCE_BONJOURLAFUITE=http://10.0.2.2:8790/fuites',
-  ...['XPOSEDORNOT', 'ZATAZ', 'BLEEPINGCOMPUTER', 'DATABREACHES'].map((id) => `VIGIFUITE_SOURCE_${id}=http://10.0.2.2:8790/panne`),
+  'VIGIFUITE_SOURCE_BONJOURLAFUITE=http://127.0.0.1:8790/fuites',
+  ...['XPOSEDORNOT', 'ZATAZ', 'BLEEPINGCOMPUTER', 'DATABREACHES'].map((id) => `VIGIFUITE_SOURCE_${id}=http://127.0.0.1:8790/panne`),
 ]; // Have I Been Pwned reste la vraie : il faut un DNS et des certificats en ordre
 
 /** Fait comme si la dernière vérification datait de la veille. */
@@ -170,7 +184,7 @@ async function first(modern) {
   const page = await attach();
   if (modern) {
     await shows(page, 'Soyez prévenu');
-    await shot('bienvenue');
+    await shot('bienvenue', page);
     for (const name of ['Free', 'Netflix', 'Leboncoin']) {
       await press(page, name);
       await until(`${name} choisi`, () => page(`[...document.querySelectorAll('.pick[aria-pressed=true]')].some((x) => x.innerText.trim() === '${name}')`));
@@ -195,7 +209,7 @@ async function first(modern) {
   assert.ok(real.count > 500, `Have I Been Pwned : ${real.count} fuites, ${real.error}`);
   assert.equal(state.about.protection, 'keystore');
   assert.equal(state.settings.interval, 180);
-  if (modern) await shot('tableau-de-bord');
+  if (modern) await shot('tableau-de-bord', page);
 
   const planned = await until('la tâche planifiée', job);
   assert.match(planned, /interval=\+3h0m0s0ms/);
@@ -206,7 +220,7 @@ async function first(modern) {
 async function closed(modern) {
   step('Fuite apprise application fermée');
   await key('KEYCODE_HOME');
-  await until("l'application fermée", async () => { await shell(`am kill ${APP}`); return !await appRuns() && !await engineRuns(); });
+  await until("l'application fermée", async () => { await shell(`am kill --user 0 ${APP}`); return !await appRuns() && !await engineRuns(); });
   for (const file of ['coffre.json', 'coffre.cle', 'journal.txt']) {
     assert.doesNotMatch(await inApp(`cat no_backup/${file}`), /alice|artempion/, `${file} est lisible`);
   }
@@ -224,7 +238,7 @@ async function closed(modern) {
   await until("la page de l'alerte", () => page("location.hash.startsWith('#/alertes/')"));
   if (modern) {
     await shows(page, 'Tartempion');
-    await shot('alerte');
+    await shot('alerte', page);
   }
   return page;
 }
@@ -243,13 +257,14 @@ async function files(page) {
   const { services } = await api(page, 'GET', 'state');
   await api(page, 'DELETE', `services/${services.find((s) => s.name === 'Netflix').id}`);
   await press(page, 'Importer');
-  await visible(new RegExp(name.trim()));
+  const exact = new RegExp(`^${name.trim().replaceAll('.', '\\.')}$`); // l'aperçu porte aussi ce nom
+  await visible(exact);
   await shot('choisir-un-fichier');
-  await touch(new RegExp(name.trim()));
+  await touch(exact);
   await shows(page, `dans ${name.trim()}`);
   await press(page, 'Importer 4');
   await shows(page, '1 service ajouté');
-  await shot('import');
+  await shot('import', page);
 }
 
 async function permissions(page) {
@@ -274,7 +289,7 @@ async function permissions(page) {
   }
   await until('des lignes à jour', () => page("document.querySelectorAll('.task[data-level=\"0\"]').length === 3"));
   await page("document.getElementById('arriere-plan').scrollIntoView()");
-  await shot('arriere-plan');
+  await shot('arriere-plan', page);
 }
 
 async function navigation(page) {
@@ -295,7 +310,7 @@ async function navigation(page) {
   const dark = await attach();
   await until('la même page en sombre', () => dark("location.hash === '#/reglages' && matchMedia('(prefers-color-scheme: dark)').matches"));
   await dark("location.hash = '#/'");
-  await shot('sombre');
+  await shot('sombre', dark);
   await shell('cmd uimode night no');
 }
 
@@ -324,14 +339,15 @@ async function final(modern) {
   await assert.rejects(inApp('ls'), /not debuggable/);
 }
 
-assert.match(await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu'), /1/, "l'essai est réservé aux émulateurs");
+assert.match(await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu; getprop ro.hardware'), /^(1|redroid)$/m, "l'essai est réservé aux émulateurs");
 const sdk = Number(await shell('getprop ro.build.version.sdk'));
 const browser = Number(/\(name, version\): \([^,]+, (\d+)/.exec(await shell('dumpsys webviewupdate'))?.[1]);
 console.log(`Android ${(await shell('getprop ro.build.version.release')).trim()}, navigateur intégré ${browser}, ${(await shell('getprop ro.product.cpu.abilist')).trim()}`);
 const modern = browser >= 92;
 await mkdir(captures, { recursive: true });
 await adb('uninstall', APP).catch(() => {});
-await adb('install', ...(abi ? ['--abi', abi] : []), `${dist}/VigiFuite-Android-essai.apk`);
+await adb('install', `${dist}/VigiFuite-Android-essai.apk`);
+await adb('reverse', 'tcp:8790', 'tcp:8790');
 await adb('logcat', '-c').catch(() => {}); // parfois refusé par Android 8
 try {
   await first(modern);
@@ -345,9 +361,7 @@ try {
   await final(modern);
   console.log('\nTout fonctionne.');
 } catch (error) {
-  await shot('echec').catch(() => {});
-  console.log((await adb('logcat', '-d', 'VigiFuite:V', 'AndroidRuntime:E', 'DEBUG:F', 'libc:F', 'chromium:W', 'JobScheduler:W', '*:S').catch(() => '')).split('\n').slice(-150).join('\n'));
-  console.log((await processes().catch(() => [])).filter((p) => /vigifuite/.test(p)).join('\n'));
+  await explain();
   throw error;
 } finally {
   source.close();
