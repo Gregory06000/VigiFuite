@@ -1,6 +1,7 @@
 // Import et export de la liste de services.
 
 import { app, call } from '../api.js';
+import { picked } from '../device.js';
 import { h } from '../dom.js';
 import { decode, parse } from '../import.js';
 import { mask, plural } from '../text.js';
@@ -18,10 +19,19 @@ export function importButton(label, props) {
     h('input', { type: 'file', class: 'sr', accept: '.json,.csv,.txt,application/json,text/csv,text/plain', onchange: load }));
 }
 
-async function load(e) {
+function load(e) {
   const file = e.target.files[0];
   e.target.value = ''; // permet de choisir de nouveau le même fichier
-  if (!file) return;
+  if (file) open(file);
+}
+
+/** Reprend un import qu'Android a interrompu. */
+export function resume() {
+  const file = picked();
+  if (file) open(file);
+}
+
+async function open(file) {
   try {
     if (file.size > MAX_SIZE) throw new Error('Ce fichier est trop volumineux.');
     const { services, skipped } = parse(decode(await file.arrayBuffer()));

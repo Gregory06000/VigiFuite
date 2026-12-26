@@ -7,12 +7,15 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -37,6 +40,7 @@ import android.window.OnBackInvokedDispatcher;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -49,12 +53,14 @@ import java.util.regex.Pattern;
 public final class MainActivity extends Activity implements Engine.Screen {
     /** Page à ouvrir, par exemple « #/alertes/… » quand on touche une notification. */
     static final String PAGE = "page";
+    private static final String WANTED = "wanted";
 
     // L'interface demande un navigateur intégré de 2021 ou plus récent.
     private static final String OLDEST_WEBVIEW = "92";
 
     private static final int OPEN_FILE = 1;
     private static final int SAVE_FILE = 2;
+    private static final int LARGEST_FILE = 20 << 20; // comme dans transfer.js
 
     private FrameLayout root;
     private WebView web;          // null si le téléphone ne peut pas afficher l'interface
@@ -64,8 +70,12 @@ public final class MainActivity extends Activity implements Engine.Screen {
     private String page = "";
     private boolean fresh;        // la page vient d'une nouvelle adresse
     private Object back;          // OnBackInvokedCallback, à partir d'Android 13
-    private ValueCallback<Uri[]> chosen;
-    private String wanted;        // adresse du fichier à enregistrer
+
+    // Android peut fermer l'application pendant que l'utilisateur choisit un fichier.
+    private ValueCallback<Uri[]> chosen; // la page qui attend le fichier à importer
+    private volatile Uri picked;  // ce fichier, si elle a été fermée entre-temps
+    private String wanted = "";   // fichier à enregistrer, demandé au moteur
+    private Uri target;           // où l'enregistrer, dès que le moteur est prêt
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -74,6 +84,7 @@ public final class MainActivity extends Activity implements Engine.Screen {
         root.setOnApplyWindowInsetsListener((v, insets) -> margins(insets));
         setContentView(root);
         page = saved == null ? page(getIntent()) : saved.getString(PAGE, "");
+        wanted = saved == null ? "" : saved.getString(WANTED, "");
         Notifier.manager(this);
     }
 
@@ -122,6 +133,7 @@ public final class MainActivity extends Activity implements Engine.Screen {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString(PAGE, page);
+        out.putString(WANTED, wanted);
     }
 
     @Override
@@ -145,9 +157,12 @@ public final class MainActivity extends Activity implements Engine.Screen {
 
     @Override
     public void show(String url, String session) {
-        if (web == null || url.equals(this.url)) return; // déjà affichée
+        if (web == null) return;
+        boolean shown = url.equals(this.url);
         this.url = url;
         this.session = session;
+        copy();
+        if (shown) return;
         fresh = true;
         CookieManager.getInstance().setCookie(url, "vigifuite=" + session + "; Path=/; HttpOnly; SameSite=Strict",
                 done -> web.loadUrl(url + page));
@@ -313,7 +328,7 @@ public final class MainActivity extends Activity implements Engine.Screen {
     /** Demande où enregistrer un fichier fourni par le moteur. */
     private void save(String address, String disposition, String type) {
         if (!address.startsWith(url)) return;
-        wanted = address;
+        wanted = address.substring(url.length());
         Matcher name = Pattern.compile("filename=\"([^\"]+)\"").matcher(String.valueOf(disposition));
         go(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
@@ -323,21 +338,34 @@ public final class MainActivity extends Activity implements Engine.Screen {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        Uri file = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == OPEN_FILE && chosen != null) {
-            chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            chosen.onReceiveValue(file == null ? null : new Uri[]{file});
             chosen = null;
-        } else if (request == SAVE_FILE && result == RESULT_OK && data != null && data.getData() != null) {
-            String source = wanted; // null si Android a fermé l'application entre-temps
-            new Thread(() -> copy(source, data.getData()), "fichier").start();
+        } else if (request == OPEN_FILE) {
+            picked = file; // la page le demandera en s'ouvrant
+        } else if (request == SAVE_FILE && file != null) {
+            target = file;
+            Engine.get(this).open(this); // il redémarre peut-être
         }
     }
 
-    private void copy(String source, Uri target) {
+    /** Enregistre le fichier demandé, si l'utilisateur a choisi où. */
+    private void copy() {
+        if (target == null) return;
+        String source = url + wanted;
+        String cookie = "vigifuite=" + session;
+        Uri file = target;
+        target = null;
+        new Thread(() -> copy(source, cookie, file), "fichier").start();
+    }
+
+    private void copy(String source, String cookie, Uri file) {
         String outcome = "Fichier enregistré";
         try {
             HttpURLConnection connection = (HttpURLConnection) new URL(source).openConnection();
-            connection.setRequestProperty("Cookie", "vigifuite=" + session);
-            try (InputStream in = connection.getInputStream(); OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+            connection.setRequestProperty("Cookie", cookie);
+            try (InputStream in = connection.getInputStream(); OutputStream out = getContentResolver().openOutputStream(file, "wt")) {
                 byte[] block = new byte[1 << 16];
                 for (int n; (n = in.read(block)) > 0; ) out.write(block, 0, n);
             }
@@ -349,10 +377,34 @@ public final class MainActivity extends Activity implements Engine.Screen {
         runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
     }
 
+    private String name(Uri file) {
+        try (Cursor found = getContentResolver().query(file, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            return found != null && found.moveToFirst() ? found.getString(0) : "ce fichier";
+        }
+    }
+
     // --- Réglages d'Android ---
 
     /** Ce que la page peut demander au téléphone. */
     private final class Phone {
+        /** Le fichier à importer, si Android a fermé la page pendant que l'utilisateur le choisissait. */
+        @JavascriptInterface
+        public String picked() throws JSONException {
+            JSONObject answer = new JSONObject();
+            Uri file = picked;
+            picked = null;
+            if (file == null) return answer.toString();
+            try (InputStream in = getContentResolver().openInputStream(file)) {
+                ByteArrayOutputStream content = new ByteArrayOutputStream();
+                byte[] block = new byte[1 << 16];
+                for (int n; content.size() <= LARGEST_FILE && (n = in.read(block)) > 0; ) content.write(block, 0, n);
+                answer.put("name", name(file)).put("data", Base64.encodeToString(content.toByteArray(), Base64.NO_WRAP));
+            } catch (IOException | RuntimeException e) { // le fichier peut venir d'une autre application
+                Log.w(Engine.TAG, "fichier illisible", e);
+            }
+            return answer.toString();
+        }
+
         /** Ce qu'Android permet à VigiFuite. */
         @JavascriptInterface
         public String allowed() throws JSONException {

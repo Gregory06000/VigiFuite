@@ -13,6 +13,7 @@ import { news } from './views/news.js';
 import { password } from './views/password.js';
 import { service, services } from './views/services.js';
 import { settings } from './views/settings.js';
+import { resume } from './views/transfer.js';
 
 const ROUTES = [
   [/^$/, home, 'Tableau de bord'],
@@ -89,4 +90,4 @@ document.querySelector('.skip').onclick = (e) => {
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loop(); });
 
-loop();
+loop().then(resume);

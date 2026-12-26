@@ -109,3 +109,13 @@ test('un doute sur la surveillance n’est jamais présenté comme rassurant', a
   assert.equal(see({ checkedAt: undefined, error: 'délai dépassé' }).title, 'Aucune nouvelle des sources');
   assert.equal(see({ checkedAt: '2026-12-23T11:00:00Z' }).title, 'Aucune nouvelle des sources');
 });
+
+test('un fichier choisi pendant qu’Android fermait l’application n’est pas perdu', async () => {
+  const answers = [{ name: 'liste.csv', data: Buffer.from('nom\nÉté').toString('base64') }, {}];
+  globalThis.VigiFuiteAndroid = { picked: () => JSON.stringify(answers.shift()) };
+  const { picked } = await import('../js/device.js?android');
+  delete globalThis.VigiFuiteAndroid;
+  const file = picked();
+  assert.deepEqual([file.name, await file.text()], ['liste.csv', 'nom\nÉté']);
+  assert.equal(picked(), null);
+});

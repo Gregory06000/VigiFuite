@@ -15,3 +15,9 @@ export const allowed = () => JSON.parse(host.allowed());
 
 /** Demande une de ces trois autorisations à l'utilisateur. */
 export const ask = (what) => host.ask(what);
+
+/** Le fichier à importer, si Android a fermé la page pendant que l'utilisateur le choisissait. */
+export function picked() {
+  const { name, data } = JSON.parse(host?.picked() ?? '{}');
+  return name ? new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name) : null;
+}

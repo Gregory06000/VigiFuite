@@ -161,7 +161,7 @@ Elle se trouve dans `packaging/android/`. Le moteur y est le même programme, li
 | `protect`, `unprotect` | moteur → écran | Chiffrer et déchiffrer la clé du coffre avec le secret du téléphone |
 | `failed` | moteur → écran | Raison pour laquelle le moteur ne démarre pas |
 
-- **L'écran** (`MainActivity.java`) affiche l'interface dans le navigateur intégré d'Android, la « WebView ». Il ajoute ce qu'une page ne sait pas faire : enregistrer un fichier, en choisir un, ouvrir les réglages du téléphone. La page le sollicite par `web/js/device.js`.
+- **L'écran** (`MainActivity.java`) affiche l'interface dans le navigateur intégré d'Android, la « WebView ». Il ajoute ce qu'une page ne sait pas faire : enregistrer un fichier, en choisir un, ouvrir les réglages du téléphone. La page le sollicite par `web/js/device.js`. Android peut fermer l'application pendant que l'utilisateur choisit un fichier : l'écran retient alors ce qui était demandé, et reprend quand le moteur est de nouveau prêt.
 - **La surveillance, application fermée**, est une tâche périodique d'Android (`CheckService.java`). Il en choisit le moment pour ménager la batterie, et peut l'espacer. Un programme actif en permanence serait plus ponctuel, mais Android l'arrêterait, ou imposerait une notification permanente.
 - **Le moteur est compilé avec cgo** et le NDK. Sans lui, Go ne saurait pas utiliser le DNS du téléphone.
 
