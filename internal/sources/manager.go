@@ -28,6 +28,7 @@ const (
 
 	manualGap = 5 * time.Minute // délai minimal entre deux vérifications demandées par l'utilisateur
 	maxDelay  = 6 * time.Hour   // attente maximale après des échecs répétés
+	cutDelay  = time.Minute     // attente quand la connexion de cet appareil est coupée
 
 	missedShown = 3 * 24 * time.Hour // durée pendant laquelle une période manquée est rappelée
 )
@@ -49,6 +50,7 @@ type Snapshot struct {
 	TriedAt      time.Time        `json:"triedAt,omitzero"`   // dernière tentative
 	RetryAt      time.Time        `json:"retryAt,omitzero"`   // pas de nouvelle tentative avant
 	Limited      bool             `json:"limited,omitempty"`  // le site a demandé de patienter
+	Offline      bool             `json:"offline,omitempty"`  // l'erreur vient de la connexion de cet appareil
 	Failures     int              `json:"failures,omitempty"`
 	Error        string           `json:"error,omitempty"`
 	Missed       *Period          `json:"missed,omitempty"` // dernière période dont des articles ont pu échapper
@@ -111,37 +113,92 @@ func (m *Manager) metaPath() string { return filepath.Join(m.dir, "sources.json"
 
 func (m *Manager) incidentsPath(id string) string { return filepath.Join(m.dir, id+".json") }
 
-// Refresh interroge les sources dont c'est le tour et indique si de nouvelles
-// informations sont disponibles. manual signale une demande de l'utilisateur,
-// qui raccourcit les délais sans jamais dépasser les limites des sites.
-func (m *Manager) Refresh(ctx context.Context, enabled func(string) bool, manual bool) bool {
+// Refresh interroge les sources dont c'est le tour. changed indique que de nouvelles
+// informations sont disponibles ; offline, que la connexion de cet appareil semble
+// coupée. manual signale une demande de l'utilisateur, qui raccourcit les délais sans
+// jamais dépasser les limites des sites.
+func (m *Manager) Refresh(ctx context.Context, enabled func(string) bool, manual bool) (changed, offline bool) {
 	m.refreshing.Lock()
 	defer m.refreshing.Unlock()
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	changed := false
+	tried, failures := 0, map[string]error{}
 	for _, s := range m.list {
 		if !enabled(s.ID) || !m.due(s, manual) {
 			continue
 		}
+		tried++
 		wg.Go(func() {
-			if m.refresh(ctx, s) {
-				mu.Lock()
-				changed = true
-				mu.Unlock()
+			news, err := m.refresh(ctx, s)
+			mu.Lock()
+			defer mu.Unlock()
+			changed = changed || news
+			if err != nil {
+				failures[s.ID] = err
 			}
 		})
 	}
 	wg.Wait()
+	offline = len(failures) == tried && m.cut(failures)
+	m.fail(failures, offline)
 	m.saveMeta() // même en cas d'arrêt : ce qui vient d'être lu ne sera pas redemandé
-	return changed
+	return changed, offline
+}
+
+// cut indique si ces échecs viennent de la connexion de cet appareil plutôt que des
+// sites : aucun n'a répondu, dont deux au moins qui répondaient jusque-là.
+func (m *Manager) cut(failures map[string]error) bool {
+	healthy := 0
+	for id, err := range failures {
+		if !errors.As(err, new(fetch.Unreachable)) {
+			return false
+		}
+		if snap := m.snapshot(id); snap.Error == "" || snap.Offline {
+			healthy++
+		}
+	}
+	return healthy >= 2
+}
+
+// fail note les échecs et choisit quand réessayer. Une connexion coupée n'est pas une
+// panne du site, qui n'a rien reçu : inutile d'espacer les tentatives.
+func (m *Manager) fail(failures map[string]error, offline bool) {
+	now, before := time.Now(), false
+	for id, err := range failures {
+		next := m.snapshot(id)
+		before = before || next.Offline
+		next.Error, next.Limited, next.Offline = err.Error(), false, offline
+		if offline {
+			next.RetryAt = now.Add(cutDelay)
+		} else {
+			next.TriedAt = now
+			next.Failures++
+			delay := backoff(next.Failures)
+			var fe *fetch.Error
+			if errors.As(err, &fe) && fe.RetryAfter > 0 {
+				delay, next.Limited = max(delay, fe.RetryAfter), true
+			}
+			next.RetryAt = now.Add(delay)
+			slog.Warn("source indisponible", "source", id, "erreur", err, "nouvel essai dans", delay.Round(time.Second))
+		}
+		m.keep(id, next)
+	}
+	if offline && !before {
+		slog.Warn("aucune source ne répond : la connexion Internet semble coupée", "nouvel essai toutes les", cutDelay)
+	}
 }
 
 func (m *Manager) snapshot(id string) Snapshot {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.snaps[id]
+}
+
+func (m *Manager) keep(id string, snap Snapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.snaps[id] = snap
 }
 
 func (m *Manager) due(s Source, manual bool) bool {
@@ -162,49 +219,35 @@ func (m *Manager) due(s Source, manual bool) bool {
 	return now.Sub(snap.CheckedAt) >= s.Every-2*time.Minute
 }
 
-func (m *Manager) refresh(ctx context.Context, s Source) (changed bool) {
+// refresh interroge une source et garde sa réponse.
+func (m *Manager) refresh(ctx context.Context, s Source) (changed bool, err error) {
 	prev := m.snapshot(s.ID)
 	now := time.Now()
 	res, err := s.load(ctx, m.client, s, prev, now)
 	if ctx.Err() != nil {
-		return false // arrêt de l'application : ce n'est pas une panne
+		return false, nil // arrêt de l'application : ce n'est pas une panne
+	}
+	if err != nil {
+		return false, err
 	}
 
 	next := prev
-	next.TriedAt = now
-	if err != nil {
-		next.Failures++
-		next.Error = err.Error()
-		delay := backoff(next.Failures)
-		next.Limited = false
-		var fe *fetch.Error
-		if errors.As(err, &fe) && fe.RetryAfter > 0 {
-			delay, next.Limited = max(delay, fe.RetryAfter), true
+	next.Format, next.TriedAt, next.CheckedAt = snapshotFormat, now, now
+	next.Failures, next.Error, next.RetryAt, next.Limited, next.Offline = 0, "", time.Time{}, false, false
+	if !res.unchanged {
+		if s.Kind != model.KindDatabase && len(prev.Incidents) > 0 && !overlap(prev.Incidents, res.incidents) {
+			// Le flux a été entièrement renouvelé depuis la dernière lecture.
+			next.Missed = &Period{prev.CheckedAt, now}
 		}
-		next.RetryAt = now.Add(delay)
-		slog.Warn("source indisponible", "source", s.ID, "erreur", err, "nouvel essai dans", delay.Round(time.Second))
-	} else {
-		next.Failures, next.Error, next.RetryAt, next.Limited = 0, "", time.Time{}, false
-		next.Format = snapshotFormat
-		if !res.unchanged {
-			if s.Kind != model.KindDatabase && len(prev.Incidents) > 0 && !overlap(prev.Incidents, res.incidents) {
-				// Le flux a été entièrement renouvelé depuis la dernière lecture.
-				next.Missed = &Period{prev.CheckedAt, now}
-			}
-			next.Incidents = merge(prev, res.incidents, s.Kind, now)
-			next.ETag, next.LastModified, next.Marker, next.FullAt = res.etag, res.lastModified, res.marker, now
-			if err := writeJSON(m.incidentsPath(s.ID), next.Incidents); err != nil {
-				slog.Error("cache non enregistré", "source", s.ID, "erreur", err)
-			}
-			changed = true
+		next.Incidents = merge(prev, res.incidents, s.Kind, now)
+		next.ETag, next.LastModified, next.Marker, next.FullAt = res.etag, res.lastModified, res.marker, now
+		if err := writeJSON(m.incidentsPath(s.ID), next.Incidents); err != nil {
+			slog.Error("cache non enregistré", "source", s.ID, "erreur", err)
 		}
-		next.CheckedAt = now
-		slog.Info("source vérifiée", "source", s.ID, "fuites", len(next.Incidents), "nouveau", !res.unchanged)
 	}
-	m.mu.Lock()
-	m.snaps[s.ID] = next
-	m.mu.Unlock()
-	return changed
+	slog.Info("source vérifiée", "source", s.ID, "fuites", len(next.Incidents), "nouveau", !res.unchanged)
+	m.keep(s.ID, next)
+	return !res.unchanged, nil
 }
 
 // backoff espace les tentatives après chaque échec : 5, 10, 20, 40 minutes…

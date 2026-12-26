@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -250,18 +251,22 @@ func TestCacheEtLimites(t *testing.T) {
 	}
 
 	m := open()
-	if !m.Refresh(ctx, everything, false) || len(m.Incidents(everything)) != 3 {
+	refresh := func(manual bool) bool {
+		changed, _ := m.Refresh(ctx, everything, manual)
+		return changed
+	}
+	if !refresh(false) || len(m.Incidents(everything)) != 3 {
 		t.Fatalf("premier chargement incomplet : %+v", m.Status(everything))
 	}
-	if m.Refresh(ctx, everything, false); hits.Load() != 1 {
+	if refresh(false); hits.Load() != 1 {
 		t.Fatalf("%d requêtes : le cache doit éviter la deuxième", hits.Load())
 	}
 	m = open() // redémarrage de l'application
-	if m.Refresh(ctx, everything, false); hits.Load() != 1 || len(m.Incidents(everything)) != 3 {
+	if refresh(false); hits.Load() != 1 || len(m.Incidents(everything)) != 3 {
 		t.Fatal("le cache doit survivre à un redémarrage")
 	}
 	later(m, time.Hour)
-	if m.Refresh(ctx, everything, false) || hits.Load() != 2 || len(m.Incidents(everything)) != 3 {
+	if refresh(false) || hits.Load() != 2 || len(m.Incidents(everything)) != 3 {
 		t.Fatal("une réponse 304 ne change rien")
 	}
 
@@ -274,11 +279,11 @@ func TestCacheEtLimites(t *testing.T) {
 	}
 	status.Store(200)
 	later(m, 10*time.Minute)
-	if m.Refresh(ctx, everything, true); hits.Load() != 3 {
+	if refresh(true); hits.Load() != 3 {
 		t.Fatal("une demande manuelle ne doit pas contourner la limite imposée par le site")
 	}
 	later(m, time.Hour)
-	if m.Refresh(ctx, everything, false); m.Status(everything)[0].Error != "" {
+	if refresh(false); m.Status(everything)[0].Error != "" {
 		t.Fatal("la source doit se rétablir après le délai")
 	}
 	if len(m.Incidents(func(string) bool { return false })) != 0 {
@@ -337,6 +342,91 @@ func TestBackoff(t *testing.T) {
 			t.Fatalf("échec n° %d : l'attente doit s'allonger (%v puis %v)", n, last, d)
 		}
 		last = d
+	}
+}
+
+// Une connexion coupée se répare d'un coup : les sources ne doivent pas être traitées
+// comme si elles étaient toutes tombées en panne.
+func TestConnexionCoupee(t *testing.T) {
+	var mu sync.Mutex
+	down := map[string]bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if down[r.URL.Path] || down["/"] { // la connexion se ferme sans réponse
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
+			return
+		}
+		fmt.Fprint(w, rssSample)
+	}))
+	defer srv.Close()
+	set := func(path string, off bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		down[path] = off
+	}
+
+	ids := []string{"bonjourlafuite", "zataz", "databreaches"}
+	var list []Source
+	for _, id := range ids {
+		list = append(list, source(t, id, srv.URL+"/"+id))
+	}
+	m, err := NewManager(t.TempDir(), fetch.New("Test/1", 0), list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := everything
+	round := func(later time.Duration, manual bool) bool {
+		for id, s := range m.snaps {
+			s.CheckedAt, s.TriedAt, s.RetryAt = s.CheckedAt.Add(-later), s.TriedAt.Add(-later), s.RetryAt.Add(-later)
+			m.snaps[id] = s
+		}
+		_, offline := m.Refresh(context.Background(), enabled, manual)
+		return offline
+	}
+	wait := func(id string) time.Duration { return time.Until(m.snaps[id].RetryAt) }
+
+	set("/", true)
+	if !round(0, false) {
+		t.Fatal("au premier lancement, aucune réponse : la connexion est coupée")
+	}
+	set("/", false)
+	if round(0, true) || m.snaps["zataz"].Error != "" || len(m.Incidents(everything)) == 0 {
+		t.Fatalf("une demande de l'utilisateur doit aboutir dès le retour de la connexion : %+v", m.Status(everything))
+	}
+
+	set("/zataz", true)
+	if round(time.Hour, false) || m.snaps["zataz"].Failures != 1 || wait("zataz") < 4*time.Minute {
+		t.Fatalf("un seul site injoignable est une panne de ce site : %+v", m.snaps["zataz"])
+	}
+	if round(10*time.Minute, false) || m.snaps["zataz"].Failures != 2 {
+		t.Fatal("un site en panne, réessayé seul, ne dit rien de la connexion")
+	}
+	set("/databreaches", true)
+	enabled = func(id string) bool { return id == "databreaches" }
+	if round(time.Hour, false) || m.snaps["databreaches"].Failures != 1 {
+		t.Fatal("un seul site ne suffit pas pour juger de la connexion")
+	}
+	set("/databreaches", false)
+	enabled = everything
+	round(time.Hour, false)
+
+	failures := m.snaps["zataz"].Failures
+	set("/", true)
+	for n := range 20 {
+		if !round(time.Hour, false) {
+			t.Fatalf("coupure non reconnue à l'essai n° %d", n)
+		}
+		for _, id := range ids {
+			if w := wait(id); w > cutDelay || m.snaps[id].Error == "" {
+				t.Fatalf("%s : prochain essai dans %v malgré une simple coupure", id, w)
+			}
+		}
+	}
+	set("/", false)
+	if round(time.Minute, false) || m.snaps["databreaches"].Error != "" || m.snaps["zataz"].Failures != failures+1 {
+		t.Fatalf("seul le site en panne doit rester en erreur : %+v", m.Status(everything))
 	}
 }
 

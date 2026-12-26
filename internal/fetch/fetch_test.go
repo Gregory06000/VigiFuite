@@ -72,7 +72,7 @@ func TestErreurs(t *testing.T) {
 		t.Error("une boucle de redirections doit être interrompue")
 	}
 	srv.Close()
-	if _, err := get("/agent", Request{}); err == nil || !strings.Contains(err.Error(), "impossible") {
+	if _, err := get("/agent", Request{}); !errors.As(err, new(Unreachable)) || !strings.Contains(err.Error(), "impossible") {
 		t.Errorf("panne réseau mal expliquée : %v", err)
 	}
 }

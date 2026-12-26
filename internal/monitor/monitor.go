@@ -39,6 +39,7 @@ type Engine struct {
 	mu      sync.Mutex
 	known   *known
 	running bool
+	offline bool      // la connexion de cet appareil semble coupée
 	last    time.Time // fin de la dernière vérification
 	next    time.Time // prochaine vérification prévue
 	plan    cachedPlan
@@ -48,6 +49,7 @@ type Engine struct {
 type Status struct {
 	Running bool      `json:"running"`
 	Paused  bool      `json:"paused"`
+	Offline bool      `json:"offline"`
 	Last    time.Time `json:"last,omitzero"`
 	Next    time.Time `json:"next,omitzero"`
 }
@@ -127,7 +129,7 @@ func (e *Engine) Status() Status {
 	paused := e.Settings().Paused
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	s := Status{Running: e.running, Paused: paused, Last: e.last}
+	s := Status{Running: e.running, Paused: paused, Offline: e.offline, Last: e.last}
 	if !paused {
 		s.Next = e.next
 	}
@@ -182,13 +184,16 @@ func (e *Engine) cycle(ctx context.Context, manual bool) {
 	e.setRunning(true)
 	defer e.setRunning(false)
 
-	if e.Sources.Refresh(ctx, set.SourceEnabled, manual) {
+	changed, offline := e.Sources.Refresh(ctx, set.SourceEnabled, manual)
+	if changed {
 		e.rebuild()
 	}
 	if ctx.Err() != nil {
 		return
 	}
-	e.checkEmails(ctx, set)
+	if !offline {
+		e.checkEmails(ctx, set)
+	}
 	if err := e.Evaluate(); err != nil {
 		slog.Error("mise à jour des alertes impossible", "erreur", err)
 	}
@@ -197,8 +202,10 @@ func (e *Engine) cycle(ctx context.Context, manual bool) {
 	now := time.Now()
 	e.schedule(now, set)
 	e.mu.Lock()
-	e.last = now
-	e.mu.Unlock()
+	defer e.mu.Unlock()
+	if e.offline = offline; !offline {
+		e.last = now
+	}
 }
 
 func (e *Engine) setRunning(on bool) {

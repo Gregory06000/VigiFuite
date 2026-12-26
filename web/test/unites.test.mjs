@@ -108,6 +108,9 @@ test('un doute sur la surveillance n’est jamais présenté comme rassurant', a
   assert.equal(see({ checkedAt: undefined }).title, 'Première vérification en cours');
   assert.equal(see({ checkedAt: undefined, error: 'délai dépassé' }).title, 'Aucune nouvelle des sources');
   assert.equal(see({ checkedAt: '2026-12-23T11:00:00Z' }).title, 'Aucune nouvelle des sources');
+  for (const answered of [{ checkedAt: '2026-12-25T11:59:00Z' }, { error: 'délai dépassé' }]) { // l'autre source n'a pas encore répondu
+    assert.equal(situation({ sources: [{ enabled: true, ...answered }, { enabled: true }] }, [], now).title, 'Première vérification en cours');
+  }
 });
 
 test('un fichier choisi pendant qu’Android fermait l’application n’est pas perdu', async () => {

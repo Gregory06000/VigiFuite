@@ -34,11 +34,17 @@ type internet struct {
 	emails   map[string][]string
 	asked    []string
 	during   func() // appelée pendant la recherche d'une adresse
+	cut      bool   // connexion coupée
 }
 
 func (n *internet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if n.cut {
+		conn, _, _ := w.(http.Hijacker).Hijack()
+		_ = conn.Close()
+		return
+	}
 	n.asked = append(n.asked, r.URL.Path)
 	switch {
 	case r.URL.Path == "/hibp/latestbreach":
@@ -74,6 +80,12 @@ func (n *internet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}
+}
+
+func (n *internet) connect(on bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.cut = !on
 }
 
 func (n *internet) publish(title, body string) {
@@ -372,6 +384,31 @@ func TestPlanification(t *testing.T) {
 	_ = e.Store.Update(func(st *model.State) error { st.Settings.Paused = true; return nil })
 	if e.due(now.Add(48*time.Hour)) || !e.Status().Next.IsZero() {
 		t.Fatal("en pause, aucune vérification automatique")
+	}
+}
+
+func TestConnexionCoupee(t *testing.T) {
+	b := newBench(t)
+	b.net.emails["alice@exemple.fr"] = []string{"Ancienne"}
+	e, ctx := b.start(), context.Background()
+	e.addForTest(t, model.ServiceInput{Name: "Tartempion", Domain: "tartempion.fr", Email: "alice@exemple.fr"})
+	_ = e.Store.Update(func(st *model.State) error {
+		st.Settings.HIBPKey, st.Settings.SendEmails = "00000000000000000000000000000000", true
+		return nil
+	})
+	b.net.connect(false)
+	e.cycle(ctx, false)
+	st := e.Status()
+	if !st.Offline || !st.Last.IsZero() || time.Until(st.Next) > time.Minute {
+		t.Fatalf("la coupure doit être signalée, et suivie d'un nouvel essai rapide : %+v", st)
+	}
+	if c := e.state(); len(c.Emails) != 0 || c.Account.Error != "" {
+		t.Fatalf("hors connexion, la recherche des adresses attend : %+v, %+v", c.Emails, c.Account)
+	}
+	b.net.connect(true)
+	e.cycle(ctx, true)
+	if st := e.Status(); st.Offline || st.Last.IsZero() || len(e.state().Emails) != 1 || len(e.state().Alerts) != 1 {
+		t.Fatalf("tout doit reprendre avec la connexion : %+v", st)
 	}
 }
 

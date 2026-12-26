@@ -87,7 +87,8 @@ Un flux ne contient que les dernières entrées. VigiFuite garde donc pendant 40
 | Vérification manuelle | Toutes les 5 minutes au plus par source, 1 heure pour XposedOrNot |
 | Deux requêtes vers un même site | 2 secondes d'écart |
 | Requêtes économes | `ETag`, `Last-Modified`, et `/latestbreach` pour Have I Been Pwned |
-| Échec | Nouvel essai après 5, 10, 20, 40 minutes… jusqu'à 6 heures |
+| Échec | Nouvel essai après 5, 10, 20, 40 minutes… jusqu'à 6 heures |
+| Aucun site joignable | La connexion de l'appareil est coupée : nouvel essai chaque minute, sans rien compter comme un échec |
 | `Retry-After` | Respecté, jusqu'à 24 heures |
 
 ### Rapprocher une fuite et un service

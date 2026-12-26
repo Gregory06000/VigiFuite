@@ -87,6 +87,12 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s a répondu avec le code %d", e.Host, e.Status)
 }
 
+// Unreachable signale un site qui n'a pas répondu : il est en panne, ou cet appareil
+// n'est pas connecté.
+type Unreachable struct{ reason string }
+
+func (e Unreachable) Error() string { return e.reason }
+
 type secretKey struct{}
 
 // Do envoie la requête après avoir attendu son tour. Une réponse de succès ou
@@ -207,11 +213,11 @@ func explain(host string, err error) error {
 	case errors.Is(err, context.Canceled):
 		return err
 	case errors.As(err, &dns):
-		return fmt.Errorf("%s est introuvable : vérifiez votre connexion Internet", host)
+		return Unreachable{host + " est introuvable : vérifiez votre connexion Internet"}
 	case errors.As(err, &cert):
-		return fmt.Errorf("le certificat de sécurité de %s n'est pas valide", host)
+		return Unreachable{"le certificat de sécurité de " + host + " n'est pas valide"}
 	case errors.As(err, &netErr) && netErr.Timeout(), errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("%s ne répond pas", host)
+		return Unreachable{host + " ne répond pas"}
 	}
-	return fmt.Errorf("connexion à %s impossible", host)
+	return Unreachable{"connexion à " + host + " impossible"}
 }

@@ -39,7 +39,7 @@ export function situation(state, alerts, now = Date.now()) {
     };
   }
   if (!active.length) return { level: 'off', title: 'Surveillance désactivée', text: 'Toutes les sources sont désactivées dans les réglages : aucune fuite ne peut être détectée.', link: ['Choisir les sources', '#/reglages'] };
-  if (!last && !active.some((s) => s.error)) return { level: 'off', title: 'Première vérification en cours', text: 'VigiFuite télécharge les listes de fuites connues. Cela prend moins d’une minute.' };
+  if (active.some((s) => !s.checkedAt && !s.error)) return { level: 'off', title: 'Première vérification en cours', text: 'VigiFuite télécharge les listes de fuites connues. Cela prend moins d’une minute.' };
   if (now - last > DAY) return { level: 'off', title: 'Aucune nouvelle des sources', text: `${last ? `Dernière réponse ${ago(last)}` : 'Aucune source n’a encore répondu'}. Vérifiez votre connexion Internet.`, link: ['Voir le détail', '#/reglages'] };
   return { level: 0, title: 'Rien à signaler', text: 'Aucune fuite connue ne réclame votre attention.' };
 }
@@ -71,7 +71,8 @@ function bulletin(alerts) {
           monitor.last ? `Dernière vérification ${ago(monitor.last)}. ` : '',
           monitor.paused
             ? ['Surveillance en pause. ', h('button', { type: 'button', class: 'link', onclick: () => send('pause', 'PATCH', 'settings', { paused: false }) }, 'Reprendre')]
-            : monitor.next && !monitor.running ? `Prochaine ${until(monitor.next)}.` : ''),
+            : monitor.offline ? 'Pas de connexion Internet : nouvel essai chaque minute.'
+              : monitor.next && !monitor.running ? `Prochaine ${until(monitor.next)}.` : ''),
         missed(), blocked()),
       h('div', { class: 'bulletin-mark' }, mark(s.level))));
 }
