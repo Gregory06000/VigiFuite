@@ -29,10 +29,16 @@ if [[ ! $version =~ ^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})(-(rc([0-9]{1,2}))?.*)?
 fi
 numero=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]} * 100 + 10#${BASH_REMATCH[6]:-99}))
 
+derniere() { find "$ANDROID_HOME/$1" -mindepth 1 -maxdepth 1 -name '[0-9]*' ! -name '*-*' 2>/dev/null | sort -V | tail -1 || true; }
 plateforme=$ANDROID_HOME/platforms/android-$cible/android.jar
-outils=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '[0-9]*' ! -name '*-*' | sort -V | tail -1)
-ndk=${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 | sort -V | tail -1)}}
+outils=$(derniere build-tools)
+ndk=${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$(derniere ndk)}}
 compilateurs=$(echo "$ndk"/toolchains/llvm/prebuilt/*/bin)
+if [[ ! -e $plateforme || ! -e $outils/aapt2 || ! -e $compilateurs/aarch64-linux-android$minimum-clang ]]; then
+	echo "Le SDK de $ANDROID_HOME est incomplet. Installez ce qui manque avec :" >&2
+	echo "  sdkmanager 'platforms;android-$cible' 'build-tools;$cible.0.0' 'ndk;27.2.12479018'" >&2
+	exit 1
+fi
 
 sortie=$PWD/dist/VigiFuite-Android${ESSAI:+-essai}.apk
 mkdir -p dist

@@ -2,7 +2,7 @@
 
 **Soyez prévenu quand un site que vous utilisez se fait pirater, et sachez quoi faire.**
 
-Indiquez à VigiFuite les sites et services que vous utilisez. Il surveille les fuites de données publiées dans le monde, vous prévient si l'un d'eux est touché et vous guide étape par étape. Tout se passe sur votre ordinateur : votre liste n'est envoyée à personne.
+Indiquez à VigiFuite les sites et services que vous utilisez. Il surveille les fuites de données publiées dans le monde, vous prévient si l'un d'eux est touché et vous guide étape par étape. Tout se passe sur votre ordinateur ou votre téléphone : votre liste n'est envoyée à personne.
 
 Gratuit, sans compte à créer, sans clé à acheter. Logiciel libre sous licence [MIT](LICENSE).
 
@@ -11,10 +11,10 @@ Gratuit, sans compte à créer, sans clé à acheter. Logiciel libre sous licenc
 *Les services de ces captures sont inventés.*
 
 - [Ce que fait VigiFuite](#ce-que-fait-vigifuite)
-- [Installer](#installer) : [Windows](#windows), [macOS](#macos), [Linux](#linux), [Docker](#docker)
+- [Installer](#installer) : [Windows](#windows), [macOS](#macos), [Linux](#linux), [Android](#android), [Docker](#docker)
 - [Premiers pas](#premiers-pas)
 - [Être prévenu](#être-prévenu)
-- [Sur votre téléphone](#sur-votre-téléphone)
+- [Depuis un iPhone ou un autre appareil](#depuis-un-iphone-ou-un-autre-appareil)
 - [Importer, sauvegarder ou partager votre liste](#importer-sauvegarder-ou-partager-votre-liste)
 - [Rechercher vos adresses e-mail](#rechercher-vos-adresses-e-mail-facultatif) (facultatif)
 - [Votre vie privée](#votre-vie-privée)
@@ -27,10 +27,10 @@ Gratuit, sans compte à créer, sans clé à acheter. Logiciel libre sous licenc
 ## Ce que fait VigiFuite
 
 - **Il surveille en continu.** Il consulte six sources publiques, toutes les heures pour la plupart : [Have I Been Pwned](https://haveibeenpwned.com), [XposedOrNot](https://xposedornot.com), [Bonjour la fuite](https://bonjourlafuite.eu.org), [ZATAZ](https://www.zataz.com), [BleepingComputer](https://www.bleepingcomputer.com) et [DataBreaches.net](https://databreaches.net).
-- **Il vous prévient une seule fois par fuite**, par une notification de l'ordinateur, Discord, Slack, Telegram ou e-mail. Vous voyez la date, les données touchées, la gravité et la fiabilité de l'information.
+- **Il vous prévient une seule fois par fuite**, par une notification de l'ordinateur ou du téléphone, Discord, Slack, Telegram ou e-mail. Vous voyez la date, les données touchées, la gravité et la fiabilité de l'information.
 - **Il vous dit quoi faire**, avec une liste d'étapes à cocher adaptée aux données volées : changer le mot de passe, activer la double authentification, faire opposition sur une carte…
 - **Il ouvre la bonne page.** Pour plus de 4 000 services, il connaît au moins un lien direct : changer le mot de passe, activer la double authentification ou supprimer le compte. À défaut, il ouvre l'accueil du site.
-- **Il s'ouvre aussi sur votre téléphone**, quand vous êtes chez vous : il suffit de scanner un code.
+- **Il s'installe aussi sur Android**, sans ordinateur. Depuis un iPhone, il s'ouvre chez vous en scannant un code.
 - **Il explique**, avec des fiches courtes et sans jargon : que faire après une fuite, un compte piraté, un message suspect, une usurpation d'identité…
 
 ![Le détail d'une alerte : les étapes à gauche, ce que l'on sait à droite](docs/images/alerte.png)
@@ -56,6 +56,8 @@ La gravité suit les couleurs de la vigilance météo :
 | --- | --- |
 | Windows 10 ou 11 | [VigiFuite-Windows.exe](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Windows.exe) |
 | Windows sur processeur ARM | [VigiFuite-Windows-ARM.exe](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Windows-ARM.exe) |
+| Téléphone ou tablette Android 8 ou plus récent | [VigiFuite-Android.apk](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Android.apk) |
+| iPhone ou iPad | Rien à installer : [ouvrez VigiFuite depuis l'iPhone](#depuis-un-iphone-ou-un-autre-appareil) |
 | Mac, avec macOS 13 ou plus récent | [VigiFuite-macOS.zip](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-macOS.zip) |
 | Linux sur PC | [VigiFuite-Linux-x64.tar.gz](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Linux-x64.tar.gz) |
 | Linux sur Raspberry Pi ou autre ARM | [64 bits](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Linux-ARM64.tar.gz) ou [32 bits](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Linux-ARMv7.tar.gz) |
@@ -89,6 +91,16 @@ tar -xzf VigiFuite-Linux-x64.tar.gz
 ```
 
 VigiFuite apparaît dans le menu de vos applications. L'installation se fait dans votre dossier personnel, sans droits d'administrateur.
+
+### Android
+
+1. Sur le téléphone, téléchargez le fichier et ouvrez-le.
+2. Android demande d'autoriser votre navigateur à installer des applications. Acceptez, revenez en arrière, puis touchez **Installer**. Si Play Protect propose d'analyser l'application, acceptez aussi.
+3. Ouvrez VigiFuite, choisissez vos services, puis touchez **Commencer la surveillance** et autorisez les notifications.
+
+L'application se suffit à elle-même : la surveillance continue quand vous la fermez, toutes les 3 heures environ. Pour qu'Android ne l'interrompe pas, suivez les trois lignes de la partie **Quand l'application est fermée**, dans **Réglages**.
+
+> **VigiFuite n'est pas sur le Play Store.** En 2027, Google compte rendre plus longue l'installation des applications dont l'auteur ne s'est pas fait enregistrer ([annonce de Google, en anglais](https://developer.android.com/developer-verification)). Elle restera possible, après une attente d'un jour.
 
 ### Docker
 
@@ -141,7 +153,7 @@ gh attestation verify VigiFuite-Windows.exe --repo Gregory06000/VigiFuite
 
 1. **Choisissez vos services** parmi les plus courants, ou tapez le nom d'un autre. Vous avez une longue liste ? [Importez-la](#importer-sauvegarder-ou-partager-votre-liste).
 2. Cliquez sur **Commencer la surveillance**. Les fuites déjà connues s'affichent aussitôt : elles sont souvent anciennes, vérifiez surtout que vous avez changé votre mot de passe depuis.
-3. Dans **Réglages**, partie **Application**, activez **Lancer VigiFuite au démarrage de l'ordinateur**. La surveillance ne fonctionne que si VigiFuite est lancé, même sans fenêtre ouverte.
+3. Sur un ordinateur, dans **Réglages**, partie **Application**, activez **Lancer VigiFuite au démarrage de l'ordinateur**. La surveillance ne fonctionne que si VigiFuite est lancé, même sans fenêtre ouverte. Sur Android, suivez plutôt la partie **Quand l'application est fermée**.
 4. Dans **Réglages**, partie **Notifications**, choisissez comment être prévenu et cliquez sur **Envoyer un essai**.
 
 Quand une alerte apparaît, ouvrez-la et suivez les étapes dans l'ordre. Elle se classe toute seule quand tout est coché. Si elle ne vous concerne pas, cliquez sur **Je ne suis pas concerné**.
@@ -160,7 +172,7 @@ Toute nouvelle fuite apparaît dans VigiFuite. Vous pouvez en plus activer un ou
 
 | Canal | Ce qu'il faut faire |
 | --- | --- |
-| Notification de l'ordinateur | Rien : elle est active d'origine |
+| Notification de l'ordinateur ou du téléphone | Rien : elle est active d'origine. Android demande votre accord au premier lancement |
 | Discord | Dans les paramètres d'un salon, ouvrez **Intégrations**, **Webhooks**, **Nouveau webhook**, puis copiez son adresse |
 | Slack | Créez un [webhook entrant](https://api.slack.com/messaging/webhooks) et copiez son adresse |
 | Telegram | Créez un bot avec [@BotFather](https://t.me/BotFather), collez son jeton, envoyez-lui un message, puis cliquez sur **Trouver ma conversation** |
@@ -174,9 +186,9 @@ Vous pouvez aussi :
 
 Les messages ne contiennent jamais votre adresse e-mail ni aucun mot de passe. Si un envoi échoue, VigiFuite réessaie pendant environ une journée.
 
-## Sur votre téléphone
+## Depuis un iPhone ou un autre appareil
 
-Il n'y a pas d'application à installer : VigiFuite reste sur votre ordinateur, et votre téléphone s'y connecte.
+Sur Android, [installez plutôt l'application](#android). Apple n'autorise pas l'installation d'une application à partir d'un simple fichier : VigiFuite reste donc sur votre ordinateur, et votre iPhone s'y connecte.
 
 **Pour recevoir les alertes, où que vous soyez**, activez Telegram, Discord, Slack ou l'e-mail, comme indiqué [plus haut](#être-prévenu).
 
@@ -288,11 +300,12 @@ Les secrets peuvent aussi être lus dans un fichier, comme les « secrets » d
 
 - Windows et macOS : dans **Réglages**, partie **Application**, cliquez sur **Arrêter VigiFuite**, remplacez l'ancien fichier par le nouveau et ouvrez-le.
 - Linux : arrêtez VigiFuite de la même façon, puis relancez `installer.sh` depuis la nouvelle archive.
+- Android : téléchargez la nouvelle version et ouvrez-la.
 - Docker : `git pull`, puis `docker compose up -d --build`.
 
-**Changer d'ordinateur.** Exportez votre liste au format JSON avec vos adresses e-mail, puis importez-la sur le nouvel appareil. Supprimez ensuite ce fichier, qui n'est pas chiffré. Ne copiez pas le dossier de données : sous Windows, il est illisible sur un autre ordinateur.
+**Changer d'appareil.** Exportez votre liste au format JSON avec vos adresses e-mail, puis importez-la sur le nouvel appareil. Supprimez ensuite ce fichier, qui n'est pas chiffré. Ne copiez pas le dossier de données : venu de Windows ou d'Android, il est illisible ailleurs.
 
-**Désinstaller.**
+**Désinstaller.** Sur Android, comme toute application : vos données partent avec elle. Sur un ordinateur :
 
 1. Dans **Réglages**, partie **Application**, désactivez le lancement au démarrage, puis arrêtez VigiFuite.
 2. Supprimez le programme. Sous Linux, lancez `installer.sh --retirer`. Avec Docker, `docker compose down --volumes` efface aussi vos données.
@@ -311,11 +324,12 @@ Sur certains PC sous Windows 11, la protection « Smart App Control » refuse 
 </details>
 
 <details>
-<summary><strong>Je ne reçois pas de notification sur mon ordinateur</strong></summary>
+<summary><strong>Je ne reçois pas de notification</strong></summary>
 
 - Dans **Réglages**, partie **Notifications**, cliquez sur **Envoyer un essai**.
 - Windows : elles s'affichent au nom de « Windows PowerShell ». Vérifiez que ses notifications sont autorisées et que le mode « Ne pas déranger » est désactivé.
 - macOS : elles s'affichent au nom de « Éditeur de script ». Autorisez-les dans **Réglages Système**, **Notifications**.
+- Android : dans **Réglages**, partie **Quand l'application est fermée**, les trois lignes doivent être vertes. La date de la dernière vérification en arrière-plan s'affiche juste en dessous. Certaines marques mettent aussi les applications en veille : chez Samsung, ajoutez VigiFuite aux « Apps jamais mises en veille auto » ([aide de Samsung](https://www.samsung.com/africa_fr/support/galaxy-battery/optimization/)).
 - Linux : il faut la commande `notify-send`, fournie par le paquet `libnotify-bin` sous Debian et Ubuntu.
 - Docker : seules les notifications du navigateur sont possibles, tant que la page reste ouverte. Préférez Telegram, Discord, Slack ou l'e-mail.
 
@@ -349,7 +363,7 @@ Pour un diagnostic complet, lancez `vigifuite sources` dans un terminal, ou `doc
 <details>
 <summary><strong>« VigiFuite n'a pas pu suivre… »</strong></summary>
 
-Certaines sources ne publient que leurs dernières fuites. Après une longue absence, celles du milieu ont pu disparaître avant d'être lues. Ouvrez le lien proposé pour parcourir la liste vous-même. Pour l'éviter, lancez VigiFuite au démarrage de l'ordinateur, ou installez-le sur un [appareil toujours allumé](#serveur-domestique-ou-nas).
+Certaines sources ne publient que leurs dernières fuites. Après une longue absence, celles du milieu ont pu disparaître avant d'être lues. Ouvrez le lien proposé pour parcourir la liste vous-même. Pour l'éviter, lancez VigiFuite au démarrage de l'ordinateur, ou installez-le sur un [appareil toujours allumé](#serveur-domestique-ou-nas). Sur Android, vérifiez la partie **Quand l'application est fermée** des réglages.
 
 </details>
 

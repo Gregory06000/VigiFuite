@@ -46,7 +46,7 @@ go run . sources              # chaque source répond-elle dans le format attend
 go run ./tools/checklinks     # les sites et les liens français existent-ils toujours ?
 ```
 
-Sur GitHub, les tests s'exécutent sous Windows, macOS et Linux à chaque modification. Les deux dernières commandes sont lancées chaque lundi. GitHub suspend cette tâche après 60 jours sans activité dans le dépôt : il propose alors de la réactiver.
+Sur GitHub, les tests s'exécutent sous Windows, macOS et Linux à chaque modification, et l'application Android est essayée sur des téléphones émulés. Les deux dernières commandes sont lancées chaque lundi. GitHub suspend cette tâche après 60 jours sans activité dans le dépôt : il propose alors de la réactiver.
 
 ## Corriger ou ajouter un lien
 
@@ -104,9 +104,23 @@ Les fichiers sont créés dans `dist/`. Il faut Bash : sous Windows, utilisez [
 
 Pour un simple exécutable destiné à votre propre ordinateur, `go build` suffit.
 
+L'application Android se construit à part. Il faut Java 17 et le [SDK d'Android](https://developer.android.com/studio#command-tools) avec la plateforme 36, les « build-tools » et le NDK :
+
+```sh
+export ANDROID_HOME=~/Android/Sdk
+packaging/android/construire.sh 1.0.0            # dist/VigiFuite-Android.apk
+```
+
+Pour l'essayer de bout en bout, il faut aussi Node.js 22 et un émulateur démarré, réglé en français. L'essai efface les données de VigiFuite qui s'y trouvent :
+
+```sh
+ESSAI=1 packaging/android/construire.sh 1.0.0    # version que l'essai peut piloter
+node packaging/android/essayer.mjs dist captures
+```
+
 ## Publier une version
 
-Réservé aux responsables du projet :
+Réservé aux responsables du projet. La première fois, créez [la clé de signature Android](#la-clé-de-signature-android). Ensuite, à chaque version :
 
 1. Mettez à jour le [catalogue de liens](#corriger-ou-ajouter-un-lien), puis vérifiez que les tests et les sources passent sur GitHub.
 2. Envoyez une étiquette au format `v1.0.0` :
@@ -120,6 +134,22 @@ Réservé aux responsables du projet :
 4. La première fois, l'image Docker est privée. Dans les paramètres du paquet `vigifuite`, ouvrez **Change visibility** et choisissez **Public** ([aide de GitHub](https://docs.github.com/fr/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)). Ce choix est définitif.
 
 Une étiquette comme `v1.1.0-rc1` publie une version d'essai, que les liens du README ignorent.
+
+### La clé de signature Android
+
+Android n'accepte une mise à jour que si elle est signée avec la même clé que la version installée. **Si vous perdez cette clé, tous les utilisateurs devront désinstaller VigiFuite pour passer à la version suivante. Si quelqu'un vous la vole, il pourra diffuser de fausses mises à jour.** Créez-la une seule fois, hors du dossier du projet :
+
+```sh
+keytool -genkeypair -keystore vigifuite-android.p12 -alias vigifuite \
+  -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=VigiFuite"
+```
+
+Gardez-en une copie et son mot de passe en lieu sûr, par exemple dans un gestionnaire de mots de passe. Confiez-les ensuite à GitHub, qui les chiffre et ne les montre plus :
+
+```sh
+base64 < vigifuite-android.p12 | gh secret set ANDROID_KEYSTORE --repo Gregory06000/VigiFuite
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo Gregory06000/VigiFuite
+```
 
 Pour publier depuis votre propre copie (« fork »), remplacez d'abord `Gregory06000/VigiFuite` et `ghcr.io/gregory06000` dans la documentation. Sans cela, ses liens mèneraient aux versions d'origine.
 

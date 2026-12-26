@@ -80,7 +80,8 @@ function bulletin(alerts) {
 function missed() {
   const source = app.state.sources.find((s) => s.enabled && s.missed && s.kind === 'tracker');
   return source && h('p', { class: 'small' }, `VigiFuite n’a pas pu suivre ${source.name} ${span(source.missed.from, source.missed.to)}. `,
-    out(source.site, 'Parcourir ses dernières fuites'));
+    out(source.site, 'Parcourir ses dernières fuites'),
+    android && !allowed().battery && ['. ', h('a', { href: '#/reglages' }, 'L’éviter')]);
 }
 
 /** Dans l'application Android : ce qui empêcherait l'utilisateur d'être prévenu. */

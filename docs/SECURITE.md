@@ -9,7 +9,7 @@ Tout se trouve dans un seul dossier, sur votre appareil ([où le trouver](../REA
 | Fichier | Contenu | Chiffré |
 | --- | --- | --- |
 | `coffre.json`, `coffre.json.bak` | Services, adresses e-mail, clés, réglages, alertes et appareils connectés, puis leur copie de secours | Oui |
-| `coffre.cle` | La clé du coffre | Sous Windows seulement |
+| `coffre.cle` | La clé du coffre | Sous Windows et Android seulement |
 | `cache/` | Les listes publiques de fuites | Non, elles sont publiques |
 | `journal.txt`, `journal.txt.ancien` | L'activité de VigiFuite, sans e-mail, ni clé, ni nom de service | Non |
 | `adresse.txt`, `verrou` | L'adresse locale de l'interface, et un repère de fonctionnement | Non |
@@ -20,7 +20,7 @@ Tout se trouve dans un seul dossier, sur votre appareil ([où le trouver](../REA
 
 Le coffre est chiffré avec AES-256-GCM, qui détecte aussi toute modification du fichier. Sa clé vient, au choix :
 
-- **d'un fichier de clé**, créé au hasard au premier lancement. Sous Windows, il est lié à votre compte (DPAPI) : copié ailleurs, il est inutilisable. Sous macOS et Linux, seul votre compte peut le lire (droits `0600`) ;
+- **d'un fichier de clé**, créé au hasard au premier lancement. Sous Windows, il est lié à votre compte (DPAPI) : copié ailleurs, il est inutilisable. Sur Android aussi : il est chiffré par un secret que le téléphone garde, souvent dans une puce dédiée, et ne livre jamais (Android Keystore). Sous macOS et Linux, seul votre compte peut le lire (droits `0600`) ;
 - **d'une phrase secrète**, définie avec `VIGIFUITE_PASSPHRASE`. La clé en est tirée par PBKDF2-SHA256, avec 600 000 itérations, et n'est écrite nulle part. Ajoutée à un coffre existant, la phrase le rechiffre et supprime l'ancien fichier de clé.
 
 Pour revenir de la phrase secrète au fichier de clé, exportez votre liste, supprimez le dossier de données et réimportez-la.
@@ -55,6 +55,22 @@ Il est fermé tant que vous ne l'ouvrez pas dans les réglages. Il a son propre 
 - **Le code à scanner ne contient que l'adresse**, jamais le mot de passe. Il est dessiné sur votre ordinateur, sans service extérieur.
 - **Vous pouvez déconnecter tous les appareils** en changeant le mot de passe ou en fermant l'accès. Sinon, chacun reste connecté 30 jours.
 - **Ses droits sont réduits.** Depuis le téléphone, on ne peut ni changer ce mot de passe, ni effacer toutes les données, ni arrêter VigiFuite.
+
+### L'application Android
+
+- **Elle seule peut ouvrir l'interface.** Celle-ci n'écoute que le téléphone, sur un port différent à chaque lancement, et refuse toute demande qui ne porte pas un secret renouvelé lui aussi à chaque lancement. Les autres applications ne peuvent rien y lire.
+- **Vos données restent dans l'application.** Android ne les copie ni dans une sauvegarde en ligne, ni vers un nouveau téléphone.
+- **Rien ne part chez Google.** Le composant d'Android qui affiche les pages n'envoie ici ni statistiques, ni adresses à analyser. Les liens s'ouvrent dans votre navigateur.
+- **Une mise à jour vient du même auteur.** Android refuse d'installer par-dessus VigiFuite une version signée avec une autre clé.
+
+Voici les autorisations de l'application, et pourquoi :
+
+| Autorisation | Raison |
+| --- | --- |
+| Accès à Internet, état du réseau | Consulter les sources, quand une connexion est disponible |
+| Notifications | Vous prévenir. Vous pouvez refuser |
+| Lancement au démarrage | Reprendre la surveillance après un redémarrage du téléphone |
+| Ignorer l'optimisation de la batterie | Vous proposer de vérifier sans retard. Rien ne change sans votre accord |
 
 ## Ce dont VigiFuite ne vous protège pas
 

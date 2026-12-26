@@ -10,7 +10,6 @@ import { phone } from './phone.js';
 
 const save = (key, body, success) => send(key, 'PATCH', 'settings', body, success);
 const locked = (id) => app.state.settings.locked.includes(id);
-const PAUSE = 'Suspendre l’activité de l’appli si inutilisée'; // nom de ce réglage d'Android
 const imposed = () => h('p', { class: 'note' }, 'Réglage fixé par une variable d’environnement au lancement de VigiFuite.');
 
 export function settings() {
@@ -180,7 +179,7 @@ function background() {
     h('ul', { class: 'tasks' },
       line('notifications', 'Vous prévenir', 'Android affiche les notifications de VigiFuite.', 'Android bloque les notifications de VigiFuite.', 'Les autoriser'),
       line('unused', 'Continuer sans limite de temps', 'VigiFuite restera actif même si vous ne l’ouvrez pas.',
-        `Android arrête les applications que vous n’ouvrez pas pendant plusieurs mois. Dans la page qui s’affiche, désactivez « ${PAUSE} ».`, 'Ouvrir la page'),
+        'Android arrête les applications que vous n’ouvrez pas pendant plusieurs mois. Dans la page qui s’affiche, descendez jusqu’à « Gérer l’appli si inutilisée », ou un nom proche, et désactivez cette option.', 'Ouvrir la page'),
       line('battery', 'Vérifier sans retard', 'Android n’espace pas les vérifications.', 'Pour ménager la batterie, Android peut espacer les vérifications, parfois jusqu’à une par jour.', 'Lever la limite')),
     h('p', { class: 'small' }, ok.last ? `Dernière vérification en arrière-plan ${ago(ok.last)}.` : 'Aucune vérification en arrière-plan pour l’instant.'),
     h('details', { 'data-key': 'marques' }, h('summary', null, 'Les vérifications s’arrêtent quand même ?'),

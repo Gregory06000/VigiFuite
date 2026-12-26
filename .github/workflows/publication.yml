@@ -9,7 +9,38 @@ on:
 permissions: {}
 
 jobs:
+  android:
+    runs-on: ubuntu-24.04 # dispose du SDK d'Android
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - name: Application Android
+        env:
+          CLE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$CLE" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::La clé de signature Android manque. Voir « Publier une version » dans CONTRIBUTING.md."
+            exit 1
+          fi
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/android.p12"
+          base64 --decode <<< "$CLE" > "$ANDROID_KEYSTORE"
+          packaging/android/construire.sh "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: dist/VigiFuite-Android.apk
+          retention-days: 3
+
   telechargements:
+    needs: android
     runs-on: macos-latest # seul système capable de signer l'application macOS
     permissions:
       contents: write
@@ -25,6 +56,11 @@ jobs:
           cache: false
       - run: go test ./...
       - run: packaging/construire.sh "${GITHUB_REF_NAME#v}"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android
+          path: dist
+      - run: cd dist && shasum -a 256 VigiFuite-Android.apk | tee -a SHA256SUMS.txt
       - name: Preuve d'origine des fichiers
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

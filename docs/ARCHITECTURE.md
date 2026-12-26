@@ -9,6 +9,7 @@ Ce document s'adresse aux personnes qui veulent comprendre ou modifier VigiFuite
 | Un seul exécutable en **Go** | Rien d'autre à installer. Le même code produit les versions Windows, macOS, Linux et Raspberry Pi |
 | Une interface **dans le navigateur** | Elle est identique partout, et accessible depuis un autre appareil si on le souhaite. L'exécutable pèse moins de 10 Mo, contre une centaine pour une application Electron |
 | **Aucune dépendance**, ni en Go ni en JavaScript | Rien à mettre à jour en urgence, et tout le code se relit. Les bibliothèques standard suffisent |
+| Sur Android, un **écran en Java** autour du même programme | Moteur et interface sont identiques partout. L'écran ne compte que quelques centaines de lignes, sans dépendance ni Gradle |
 | **Docker** en complément | Utile sur un serveur, mais trop exigeant pour être le mode d'installation principal du grand public |
 | Un **fichier chiffré** plutôt qu'une base de données | Les données tiennent en mémoire. Chaque modification réécrit le fichier d'un bloc |
 
@@ -48,6 +49,7 @@ flowchart LR
 | `server` | API locale, protections de l'interface, accès depuis un téléphone |
 | `lan`, `qr` | Écoute du réseau local ; dessin du code à scanner |
 | `config`, `desktop`, `logs` | Options ; intégration au système ; journal |
+| `shell` | Dialogue avec l'application Android |
 
 L'interface, dans `web/`, est écrite en modules JavaScript sans étape de construction. `web/js/dom.js` met la page à jour, et chaque écran a son fichier dans `web/js/views/`.
 
@@ -80,7 +82,7 @@ Un flux ne contient que les dernières entrées. VigiFuite garde donc pendant 40
 
 | Règle | Valeur |
 | --- | --- |
-| Fréquence choisie par l'utilisateur | De 30 minutes à 24 heures, 1 heure d'origine, plus 10 % de hasard au maximum |
+| Fréquence choisie par l'utilisateur | De 30 minutes à 24 heures, 1 heure d'origine ou 3 heures sur Android, plus 10 % de hasard au maximum |
 | Délai minimal par source | 30 minutes, 12 heures pour XposedOrNot |
 | Vérification manuelle | Toutes les 5 minutes au plus par source, 1 heure pour XposedOrNot |
 | Deux requêtes vers un même site | 2 secondes d'écart |
@@ -145,6 +147,25 @@ L'interface habituelle n'écoute que `127.0.0.1` et ne demande pas de mot de pas
 - Le code à scanner est dessiné par `qr`, écrit pour le projet afin de ne dépendre d'aucune bibliothèque. Ses tests le comparent au résultat d'un générateur de référence.
 
 Cette entrée n'existe pas dans un conteneur, ni quand `VIGIFUITE_PASSWORD` est défini : c'est alors l'interface elle-même qui s'ouvre au réseau (`Config.PhoneAccess`).
+
+## L'application Android
+
+Elle se trouve dans `packaging/android/`. Le moteur y est le même programme, livré parmi les bibliothèques de l'application, seul endroit d'où Android accepte d'en lancer un. `Engine.java` le lance avec la commande `embedded` et lui parle en JSON, une ligne par message, sur son entrée et sa sortie standard. Le moteur s'arrête quand l'entrée se ferme, donc avec l'application.
+
+| Message | Sens | Rôle |
+| --- | --- | --- |
+| `ready` | moteur → écran | Adresse de l'interface et secret à présenter |
+| `schedule` | moteur → écran | Fréquence des vérifications, ou aucune si la surveillance est en pause |
+| `check`, `checked` | écran → moteur, puis retour | Vérifier si c'est l'heure ; c'est fait, notifications comprises |
+| `notify` | moteur → écran | Afficher une notification. La réponse indique si Android la bloque |
+| `protect`, `unprotect` | moteur → écran | Chiffrer et déchiffrer la clé du coffre avec le secret du téléphone |
+| `failed` | moteur → écran | Raison pour laquelle le moteur ne démarre pas |
+
+- **L'écran** (`MainActivity.java`) affiche l'interface dans le navigateur intégré d'Android, la « WebView ». Il ajoute ce qu'une page ne sait pas faire : enregistrer un fichier, en choisir un, ouvrir les réglages du téléphone. La page le sollicite par `web/js/device.js`.
+- **La surveillance, application fermée**, est une tâche périodique d'Android (`CheckService.java`). Il en choisit le moment pour ménager la batterie, et peut l'espacer. Un programme actif en permanence serait plus ponctuel, mais Android l'arrêterait, ou imposerait une notification permanente.
+- **Le moteur est compilé avec cgo** et le NDK. Sans lui, Go ne saurait pas utiliser le DNS du téléphone.
+
+L'essai de bout en bout, `essayer.mjs`, joue le rôle de l'utilisateur sur des téléphones émulés : premier lancement, fuite apprise application fermée, fichiers, réglages.
 
 ## Format des données
 
