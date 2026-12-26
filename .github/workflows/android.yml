@@ -59,21 +59,27 @@ jobs:
           name: application
           path: dist
       - name: Démarrage du téléphone
+        timeout-minutes: 15
         env:
           IMAGE: system-images;${{ matrix.image }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           for d in cmdline-tools/latest/bin platform-tools emulator; do echo "$ANDROID_HOME/$d" >> "$GITHUB_PATH"; PATH="$ANDROID_HOME/$d:$PATH"; done
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir "$ANDROID_AVD_HOME"
           yes | sdkmanager emulator platform-tools "$IMAGE" > /dev/null
           echo no | avdmanager create avd --name essai --package "$IMAGE" --device pixel_6
           nohup emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone Europe/Paris > emulateur.log 2>&1 &
-          pret() { adb wait-for-device; until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done; }
-          timeout 600 bash -c "$(declare -f pret); pret"
-          adb shell 'settings put system system_locales fr-FR; settings put global hide_error_dialogs 1; for a in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $a 0; done'
-          adb root && adb wait-for-device && adb shell setprop persist.sys.locale fr-FR
+          telephone=$!
+          pret() {
+            until [[ $(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r') == 1 ]]; do kill -0 $telephone; sleep 2; done
+          }
+          pret
+          adb root && adb wait-for-device
+          adb shell 'setprop persist.sys.locale fr-FR; settings put system system_locales fr-FR; settings put global hide_error_dialogs 1'
+          adb shell 'for a in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $a 0; done'
           adb reboot && sleep 10
-          timeout 600 bash -c "$(declare -f pret); pret"
+          pret
           adb shell 'wm dismiss-keyguard; getprop persist.sys.locale'
       - name: Essai
         run: |
@@ -81,6 +87,12 @@ jobs:
           node packaging/android/essayer.mjs dist captures ${{ matrix.abi }}
       - if: always()
         run: tail -30 emulateur.log
+      - name: Planche des écrans, à relire depuis le journal
+        if: always()
+        run: |
+          sudo apt-get install -qq imagemagick > /dev/null
+          cd captures && convert *.png -resize 400x -bordercolor gray -border 2 +append -quality 70 ../planche.webp
+          echo "planche : $(sha256sum < ../planche.webp)" && base64 -w 4000 ../planche.webp
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
