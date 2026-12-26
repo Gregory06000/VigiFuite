@@ -63,9 +63,9 @@ async function shot(name) {
 async function screen() {
   await shell('uiautomator dump /sdcard/ecran.xml');
   const xml = await shell('cat /sdcard/ecran.xml');
-  const plain = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(n)).replace(/&(quot|apos|lt|gt|amp);/g, (_, n) => ({ quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' })[n]);
+  const decode = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(n)).replace(/&(quot|apos|lt|gt|amp);/g, (_, n) => ({ quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' })[n]);
   return [...xml.matchAll(/<node ([^>]*)>/g)].map(([, node]) => {
-    const get = (name) => plain(new RegExp(`(?:^| )${name}="([^"]*)"`).exec(node)?.[1] ?? '');
+    const get = (name) => decode(new RegExp(`(?:^| )${name}="([^"]*)"`).exec(node)?.[1] ?? '');
     const [x1, y1, x2, y2] = get('bounds').match(/\d+/g).map(Number);
     return { text: get('text') || get('content-desc'), x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2) };
   });
@@ -111,9 +111,11 @@ const attach = () => until("la page de l'application", async () => {
   };
 });
 
-const shows = (page, words) => until(`« ${words} » dans la page`, () => page(`document.body.innerText.includes(${JSON.stringify(words)})`));
+// La page ajoute des espaces insécables et des caractères invisibles : on les ignore.
+const plain = "((e) => e.innerText.replace(/\\u2060/g, '').replace(/[\\u00a0\\u202f]/g, ' ').trim())";
+const shows = (page, words) => until(`« ${words} » dans la page`, () => page(`${plain}(document.body).includes(${JSON.stringify(words)})`));
 const press = (page, label) => until(`le bouton « ${label} »`, () => page(`(() => {
-  const e = [...document.querySelectorAll('a, button, label')].find((x) => x.innerText.trim().startsWith(${JSON.stringify(label)}) && !x.disabled);
+  const e = [...document.querySelectorAll('a, button, label')].find((x) => ${plain}(x).startsWith(${JSON.stringify(label)}) && !x.disabled);
   if (e) { e.scrollIntoView({ block: 'center' }); e.click(); }
   return Boolean(e);
 })()`));
@@ -330,7 +332,7 @@ const modern = browser >= 92;
 await mkdir(captures, { recursive: true });
 await adb('uninstall', APP).catch(() => {});
 await adb('install', ...(abi ? ['--abi', abi] : []), `${dist}/VigiFuite-Android-essai.apk`);
-await adb('logcat', '-c');
+await adb('logcat', '-c').catch(() => {}); // parfois refusé par Android 8
 try {
   await first(modern);
   const page = await closed(modern);
@@ -344,7 +346,7 @@ try {
   console.log('\nTout fonctionne.');
 } catch (error) {
   await shot('echec').catch(() => {});
-  console.log(await adb('logcat', '-d', '-t', '400', 'VigiFuite:V', 'AndroidRuntime:E', 'DEBUG:F', 'libc:F', 'chromium:W', 'ActivityManager:W', 'JobScheduler:W', '*:S').catch(() => ''));
+  console.log((await adb('logcat', '-d', 'VigiFuite:V', 'AndroidRuntime:E', 'DEBUG:F', 'libc:F', 'chromium:W', 'JobScheduler:W', '*:S').catch(() => '')).split('\n').slice(-150).join('\n'));
   console.log((await processes().catch(() => [])).filter((p) => /vigifuite/.test(p)).join('\n'));
   throw error;
 } finally {

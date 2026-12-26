@@ -90,7 +90,7 @@ jobs:
       - name: Planche des écrans, à relire depuis le journal
         if: always()
         run: |
-          sudo apt-get install -qq imagemagick > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -qq imagemagick > /dev/null
           cd captures && convert *.png -resize 400x -bordercolor gray -border 2 +append -quality 70 ../planche.webp
           echo "planche : $(sha256sum < ../planche.webp)" && base64 -w 4000 ../planche.webp
       - if: always()
