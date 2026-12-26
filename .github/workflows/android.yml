@@ -111,6 +111,7 @@ jobs:
           adb shell 'stop; setprop sys.boot_completed 0; start' && pret
           adb shell 'wm dismiss-keyguard; getprop persist.sys.locale; getprop ro.hardware'
       - name: Essai
+        timeout-minutes: 20
         run: |
           node --version
           node packaging/android/essayer.mjs dist captures

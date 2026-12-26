@@ -22,8 +22,9 @@ const DAY = 24 * 3600e3;
 
 // --- Téléphone ---
 
-const execute = promisify(execFile);
-const adb = async (...args) => (await execute('adb', args, { maxBuffer: 64 << 20 })).stdout;
+const run = promisify(execFile);
+const execute = (command, args, options) => run(command, args, { maxBuffer: 64 << 20, timeout: 120_000, ...options });
+const adb = async (...args) => (await execute('adb', args)).stdout;
 const shell = (command) => adb('shell', command);
 const inApp = (command) => shell(`run-as ${APP} sh -c '${command}'`);
 
@@ -52,7 +53,7 @@ async function until(what, check, seconds = 60) {
 
 /** Nombre de couleurs au milieu de l'écran : une seule, ou presque, tant que la page n'est pas dessinée. */
 async function colors() {
-  const { stdout: image } = await execute('adb', ['exec-out', 'screencap'], { encoding: 'buffer', maxBuffer: 64 << 20 });
+  const { stdout: image } = await execute('adb', ['exec-out', 'screencap'], { encoding: 'buffer' });
   const [width, height] = [image.readUInt32LE(0), image.readUInt32LE(4)];
   const pixels = image.length - 4 * width * height; // après l'en-tête
   const found = new Set();
@@ -71,7 +72,7 @@ async function shot(name, page) {
     await until(`« ${name} » dessinée`, async () => await colors() > 8, 30);
     if (Date.now() - start > 2000) console.log(`  « ${name} » dessinée après ${Math.round((Date.now() - start) / 1000)} s`);
   }
-  const { stdout } = await execute('adb', ['exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 64 << 20 });
+  const { stdout } = await execute('adb', ['exec-out', 'screencap', '-p'], { encoding: 'buffer' });
   shots += 1;
   await writeFile(`${captures}/${String(shots).padStart(2, '0')}-${name}.png`, stdout);
 }
@@ -139,13 +140,15 @@ const attach = () => until("la page de l'application", async () => {
   const target = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => t.url.startsWith('http://127.0.0.1'));
   if (!target) return null;
   const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('débogage refusé')); });
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = socket.onclose = () => reject(new Error('débogage refusé')); });
   const waiting = new Map();
   socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); };
-  socket.onclose = () => waiting.forEach((answer) => answer({ error: { message: 'page fermée' } }));
   let id = 0;
   const page = async (expression) => {
-    const m = await new Promise((resolve) => {
+    const m = await new Promise((resolve, reject) => {
+      if (socket.readyState !== WebSocket.OPEN) throw new Error('page fermée');
+      socket.onclose = () => reject(new Error('page fermée'));
+      setTimeout(() => reject(new Error('la page ne répond plus')), 30_000).unref();
       id += 1;
       waiting.set(id, resolve);
       socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
@@ -284,7 +287,10 @@ async function closed(modern) {
   return page;
 }
 
-/** Exporte la liste, puis la réimporte. evicted : Android ferme l'application pendant que l'on choisit le fichier. */
+/**
+ * Exporte la liste, puis la réimporte. evicted : Android ferme l'application pendant que
+ * l'on choisit le fichier. Il le fait parfois de lui-même : la page est donc relue.
+ */
 async function files(page, label, extension, evicted) {
   step(`Export et import en ${extension}${evicted ? ', application fermée pendant le choix du fichier' : ''}`);
   await page("location.hash = '#/services'");
@@ -296,7 +302,7 @@ async function files(page, label, extension, evicted) {
   await touch(/^Enregistrer$/i);
   const name = await until('le fichier enregistré', async () => (await shell('ls /sdcard/Download')).split(/\s*\n/).find((f) => f.endsWith(`.${extension}`)));
   assert.match(await until('le contenu du fichier', () => shell(`cat "/sdcard/Download/${name}"`)), /tartempion\.fr/);
-  if (evicted) page = await attach();
+  page = await attach();
 
   const { services } = await api(page, 'GET', 'state');
   await api(page, 'DELETE', `services/${services.find((s) => s.name === 'Netflix').id}`);
@@ -306,7 +312,7 @@ async function files(page, label, extension, evicted) {
   await shot(`choisir-${extension}`);
   if (evicted) await evict();
   await touch(exact);
-  if (evicted) page = await attach();
+  page = await attach();
   await shows(page, `dans ${name}`);
   await shot(`apercu-${extension}`, page);
   await press(page, 'Importer 4');
