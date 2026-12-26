@@ -132,6 +132,12 @@ const evict = () => until("l'application fermée", async () => {
   return !await appRuns() && !await engineRuns();
 });
 const open = () => shell(`am start -W -n ${APP}/.MainActivity`);
+/** Revient à l'accueil et attend qu'Android ait arrêté l'écran de l'application. */
+async function leave() {
+  await key('KEYCODE_HOME');
+  await until("l'écran de l'application arrêté", async () => (await shell('dumpsys activity activities')).split('* Hist')
+    .some((activity) => activity.includes(`${APP}/.MainActivity`) && activity.includes('state=STOPPED')));
+}
 
 // --- Page affichée par l'application ---
 
@@ -244,7 +250,7 @@ async function first(modern) {
     await visible(/version plus récente du composant/);
     await shot('composant-ancien');
     await write('files/essai.properties', [...settings, 'WEBVIEW=0'].join('\n'));
-    await key('KEYCODE_HOME');
+    await leave();
     await open();
     await api('PATCH', 'settings', { welcomed: true });
   }
