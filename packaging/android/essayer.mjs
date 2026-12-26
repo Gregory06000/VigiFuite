@@ -232,7 +232,7 @@ async function first(modern) {
     if (sdk >= 33) {
       await visible(/envoyer des notifications/);
       await shot('demande-notifications');
-      await touch(/^Autoriser$/);
+      await touch(/^Autoriser$/i);
     }
     await shows(page, 'Dernière vérification');
     await until('les notifications autorisées', async () => (await allowed(page)).notifications);
@@ -242,10 +242,12 @@ async function first(modern) {
   await api(page, 'POST', 'services', { name: 'Tartempion', domain: 'tartempion.fr', email: 'alice@exemple.fr' });
   const state = await until('les réponses des sources', async () => {
     const answer = await api(page, 'GET', 'state');
+    const real = answer.sources.find((s) => s.id === 'hibp');
+    // Internet n'est pas toujours prêt juste après le démarrage du téléphone.
+    if (real.error) await api(page, 'POST', 'check');
+    assert.ok(real.count > 500, `Have I Been Pwned : ${real.count} fuites, ${real.error}`);
     return !answer.monitor.running && answer.sources.every((s) => s.checkedAt || s.error) && answer;
-  });
-  const real = state.sources.find((s) => s.id === 'hibp');
-  assert.ok(real.count > 500, `Have I Been Pwned : ${real.count} fuites, ${real.error}`);
+  }, 150);
   assert.equal(state.about.protection, 'keystore');
   assert.equal(state.settings.interval, 180);
   if (modern) await shot('tableau-de-bord', page);
@@ -319,7 +321,7 @@ async function permissions(page) {
   await press(page, 'Lever la limite');
   await visible(/arrière-plan/);
   await shot('demande-batterie');
-  await touch(/^Autoriser$/);
+  await touch(/^Autoriser$/i);
   await until('les vérifications sans limite', async () => (await allowed(page)).battery);
 
   assert.equal((await allowed(page)).unused, sdk < 31);
