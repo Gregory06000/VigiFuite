@@ -50,6 +50,12 @@ export async function run(key, task, success) {
 
 export const send = (key, method, path, body, success) => run(key, () => call(method, path, body), success);
 
+/** Commence une nouvelle page par le haut, y compris pour un lecteur d'écran. */
+export function begin() {
+  window.scrollTo(0, 0);
+  document.querySelector('#contenu h1')?.focus({ preventScroll: true });
+}
+
 // --- Messages passagers ---
 
 let toasts = [];

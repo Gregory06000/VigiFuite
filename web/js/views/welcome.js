@@ -4,7 +4,7 @@ import { app, call } from '../api.js';
 import { allowed, android, ask } from '../device.js';
 import { h } from '../dom.js';
 import { plural } from '../text.js';
-import { busy, button, icon, run, send } from '../ui.js';
+import { begin, busy, button, icon, run, send } from '../ui.js';
 import { addForm } from './add.js';
 import { importButton, importPanel } from './transfer.js';
 
@@ -46,9 +46,9 @@ export function welcome() {
   ];
 }
 
-function start() {
+async function start() {
   if (android && !allowed().notifications) ask('notifications');
-  return send('welcomed', 'PATCH', 'settings', { welcomed: true });
+  if (await send('welcomed', 'PATCH', 'settings', { welcomed: true })) begin(); // le tableau de bord prend la place de cette page
 }
 
 function pick(name, domain, services, own) {

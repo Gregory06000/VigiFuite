@@ -4,7 +4,7 @@ import { app, refresh } from './api.js';
 import { announce } from './browser.js';
 import { h, patch } from './dom.js';
 import { plural } from './text.js';
-import { mark, onRender, openAlerts, title } from './ui.js';
+import { begin, mark, onRender, openAlerts, title } from './ui.js';
 import { alert, alerts } from './views/alerts.js';
 import { guidePage, guides } from './views/guides.js';
 import { home } from './views/home.js';
@@ -81,8 +81,7 @@ window.addEventListener('hashchange', () => {
   // Une nouvelle page repart de zéro : rien ne doit rester de la précédente.
   document.getElementById('contenu').replaceChildren();
   draw();
-  window.scrollTo(0, 0);
-  document.querySelector('#contenu h1')?.focus({ preventScroll: true });
+  begin();
 });
 document.querySelector('.skip').onclick = (e) => {
   e.preventDefault(); // l'adresse sert déjà à choisir l'écran
