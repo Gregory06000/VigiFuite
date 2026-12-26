@@ -139,7 +139,7 @@ const attach = () => until("la page de l'application", async () => {
   socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); };
   socket.onclose = () => waiting.forEach((answer) => answer({ error: { message: 'page fermée' } }));
   let id = 0;
-  return async (expression) => {
+  const page = async (expression) => {
     const m = await new Promise((resolve) => {
       id += 1;
       waiting.set(id, resolve);
@@ -149,6 +149,9 @@ const attach = () => until("la page de l'application", async () => {
     if (failure) throw new Error(failure);
     return m.result.result.value;
   };
+  if (await page('document.readyState') === 'complete') return page;
+  socket.close(); // une page qui se charge peut perdre ce qu'on lui demande
+  return null;
 });
 
 // La page ajoute des espaces insécables et des caractères invisibles : on les ignore.
@@ -227,12 +230,13 @@ async function first(modern) {
     await api(page, 'PATCH', 'settings', { welcomed: true });
   }
   await api(page, 'POST', 'services', { name: 'Tartempion', domain: 'tartempion.fr', email: 'alice@exemple.fr' });
-  const state = await until('les réponses des sources', async () => {
+  const state = await until('la liste enregistrée et les réponses des sources', async () => {
     const answer = await api(page, 'GET', 'state');
     return !answer.monitor.running && answer.sources.every((s) => s.checkedAt || s.error) && answer;
   });
   const real = state.sources.find((s) => s.id === 'hibp');
   assert.ok(real.count > 500, `Have I Been Pwned : ${real.count} fuites, ${real.error}`);
+  assert.ok(state.settings.welcomed && state.services.some((s) => s.name === 'Tartempion'), 'réglage ou service perdu');
   assert.equal(state.about.protection, 'keystore');
   assert.equal(state.settings.interval, 180);
   if (modern) await shot('tableau-de-bord', page);
@@ -346,7 +350,7 @@ async function killed() {
   const page = await attach();
   const before = await page('location.origin');
   await sleep(10_000);
-  await shell('kill -9 $(pidof libvigifuite.so)');
+  await shell('su 0 kill -9 $(pidof libvigifuite.so)');
   const next = await until('un nouveau moteur', async () => {
     const other = await attach();
     return await other('location.origin') !== before && other;
