@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"log/slog"
 	"maps"
@@ -22,6 +23,7 @@ import (
 // un téléphone, qui a son propre port.
 type door struct {
 	phone    bool
+	token    string                   // exigé pour toute requête, si une application affiche l'interface
 	host     func(*http.Request) bool // le nom demandé désigne-t-il cet appareil ?
 	refusal  string                   // sinon, ce qu'il faut faire
 	sessions *sessions                // nil : entrée libre
@@ -60,12 +62,22 @@ func (s *Server) protect(d *door, next http.Handler) http.Handler {
 			http.Error(w, "Accès refusé : "+d.refusal, http.StatusForbidden)
 			return
 		}
+		if d.token != "" && !carries(r, d.token) {
+			http.Error(w, "Accès refusé : cette page ne s'ouvre que dans l'application VigiFuite.", http.StatusForbidden)
+			return
+		}
 		if site := r.Header.Get("Sec-Fetch-Site"); strings.HasPrefix(r.URL.Path, "/api/") && site != "" && site != "same-origin" && site != "none" {
 			fail(w, http.StatusForbidden, "requête refusée : elle provient d'un autre site")
 			return
 		}
 		checked.ServeHTTP(w, r)
 	})
+}
+
+// carries vérifie que la requête vient de l'application à laquelle le jeton a été remis.
+func carries(r *http.Request, token string) bool {
+	c, err := r.Cookie(cookieName)
+	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) == 1
 }
 
 // allowedHost accepte les noms de cette machine, et ceux de la configuration.

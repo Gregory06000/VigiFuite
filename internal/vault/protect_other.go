@@ -2,13 +2,5 @@
 
 package vault
 
-import "errors"
-
-// Hors Windows, la clé repose sur les droits du fichier (0600).
-const keyProtection = rawKey
-
-func protectKey([]byte) ([]byte, error) { return nil, nil }
-
-func unprotectKey(string, []byte) ([]byte, error) {
-	return nil, errors.New("cette clé a été créée sous Windows")
-}
+// Hors Windows, la clé repose par défaut sur les droits du fichier (0600).
+var system Protector

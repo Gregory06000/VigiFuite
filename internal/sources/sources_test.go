@@ -452,6 +452,39 @@ func TestPeriodeManquee(t *testing.T) {
 	}
 }
 
+// Un téléphone peut fermer l'application pendant une vérification : les sources qui
+// ont déjà répondu ne doivent pas être redemandées.
+func TestArretPendantUneVerification(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	srv, _, hits, _ := pages(t, time.Now())
+	slow := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		for hits.Load() == 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond) // le temps d'enregistrer l'autre réponse
+		stop()
+		<-r.Context().Done()
+	}))
+	defer slow.Close()
+	quick, stuck := source(t, "bonjourlafuite", srv.URL), source(t, "zataz", slow.URL)
+	dir := t.TempDir()
+	m, err := NewManager(dir, fetch.New("Test/1", 0), []Source{quick, stuck})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Refresh(ctx, everything, false)
+	if m, err = NewManager(dir, fetch.New("Test/1", 0), []Source{quick, stuck}); err != nil {
+		t.Fatal(err)
+	}
+	got := m.Status(everything)
+	if got[0].CheckedAt.IsZero() || got[0].Count == 0 {
+		t.Errorf("réponse reçue avant l'arrêt oubliée : %+v", got[0])
+	}
+	if !got[1].CheckedAt.IsZero() || got[1].Error != "" {
+		t.Errorf("un arrêt n'est ni une réponse, ni une panne : %+v", got[1])
+	}
+}
+
 func TestSourceRetiree(t *testing.T) {
 	dir := t.TempDir()
 	old := Source{ID: "ancienne", Kind: model.KindTracker, load: loadFeed}

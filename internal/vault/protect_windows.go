@@ -11,7 +11,9 @@ import (
 
 // Sous Windows, la clé est chiffrée par DPAPI : le fichier copié sur un autre
 // ordinateur, ou lu depuis un autre compte, est inutilisable.
-const keyProtection = "dpapi"
+var system Protector = dpapi{}
+
+type dpapi struct{}
 
 const cryptProtectUIForbidden = 0x1
 
@@ -26,16 +28,13 @@ type dataBlob struct {
 	data *byte
 }
 
-func protectKey(key []byte) ([]byte, error) { return dpapi(procProtect, key) }
+func (dpapi) Name() string { return "dpapi" }
 
-func unprotectKey(mode string, blob []byte) ([]byte, error) {
-	if mode != keyProtection {
-		return nil, fmt.Errorf("protection inconnue : %s", mode)
-	}
-	return dpapi(procUnprotect, blob)
-}
+func (dpapi) Protect(key []byte) ([]byte, error) { return crypt(procProtect, key) }
 
-func dpapi(proc *syscall.LazyProc, in []byte) ([]byte, error) {
+func (dpapi) Unprotect(blob []byte) ([]byte, error) { return crypt(procUnprotect, blob) }
+
+func crypt(proc *syscall.LazyProc, in []byte) ([]byte, error) {
 	if len(in) == 0 {
 		return nil, fmt.Errorf("données vides")
 	}

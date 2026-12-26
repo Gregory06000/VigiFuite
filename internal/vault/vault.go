@@ -3,8 +3,8 @@
 //
 // La clé vient, au choix :
 //   - d'un fichier de clé aléatoire créé au premier lancement (par défaut), lié
-//     au compte Windows par DPAPI, ou réservé à l'utilisateur (droits 0600)
-//     sur macOS et Linux ;
+//     au compte Windows par DPAPI ou au téléphone par Android, ou réservé à
+//     l'utilisateur (droits 0600) sur macOS et Linux ;
 //   - d'une phrase secrète fournie par l'utilisateur, dérivée par PBKDF2.
 package vault
 
@@ -54,8 +54,17 @@ var (
 // Options indique où se trouve le coffre et comment l'ouvrir.
 type Options struct {
 	Dir        string
-	KeyFile    string // facultatif : emplacement du fichier de clé
-	Passphrase string // facultatif : remplace le fichier de clé
+	KeyFile    string    // facultatif : emplacement du fichier de clé
+	Passphrase string    // facultatif : remplace le fichier de clé
+	Protector  Protector // facultatif : remplace la protection habituelle du système
+}
+
+// Protector chiffre la clé du coffre avec un secret gardé par le système : copié sur
+// un autre appareil, le fichier de clé est alors inutilisable.
+type Protector interface {
+	Name() string // inscrit dans le fichier de clé
+	Protect(key []byte) ([]byte, error)
+	Unprotect(blob []byte) ([]byte, error)
 }
 
 type kdfHeader struct {
@@ -77,7 +86,8 @@ type Vault struct {
 	mu      sync.Mutex
 	path    string
 	keyPath string
-	keyMode string // protection de la clé : dpapi ou brute
+	keyMode string    // protection de la clé : le nom du Protector, ou brute
+	guard   Protector // nil : la clé repose sur les droits du fichier
 	kdf     kdfHeader
 	aead    cipher.AEAD
 	content []byte // contenu déchiffré à l'ouverture ; nil pour un coffre neuf
@@ -88,7 +98,10 @@ func Open(opts Options) (*Vault, error) {
 	if err := os.MkdirAll(opts.Dir, 0o700); err != nil {
 		return nil, fmt.Errorf("création du dossier de données : %w", err)
 	}
-	v := &Vault{path: filepath.Join(opts.Dir, vaultFile), keyPath: opts.KeyFile}
+	v := &Vault{path: filepath.Join(opts.Dir, vaultFile), keyPath: opts.KeyFile, guard: opts.Protector}
+	if v.guard == nil {
+		v.guard = system
+	}
 	if v.keyPath == "" {
 		v.keyPath = filepath.Join(opts.Dir, keyFile)
 	}
@@ -287,10 +300,12 @@ func (v *Vault) loadOrCreateKey() ([]byte, error) {
 	}
 	key = randomBytes(keySize)
 	mode, blob := rawKey, key
-	if protected, err := protectKey(key); err != nil {
-		slog.Warn("protection de la clé par le système indisponible", "erreur", err)
-	} else if protected != nil {
-		mode, blob = keyProtection, protected
+	if v.guard != nil {
+		if protected, err := v.guard.Protect(key); err != nil {
+			slog.Warn("protection de la clé par le système indisponible", "erreur", err)
+		} else {
+			mode, blob = v.guard.Name(), protected
+		}
 	}
 	line := strings.Join([]string{keyPrefix, mode, base64.StdEncoding.EncodeToString(blob)}, ":") + "\n"
 	if err := os.MkdirAll(filepath.Dir(v.keyPath), 0o700); err != nil {
@@ -318,8 +333,11 @@ func (v *Vault) readKey() ([]byte, error) {
 		return nil, fmt.Errorf("fichier de clé invalide : %w", err)
 	}
 	if parts[1] != rawKey {
-		if key, err = unprotectKey(parts[1], key); err != nil {
-			return nil, fmt.Errorf("la clé est liée à un autre compte utilisateur ou à un autre ordinateur : %w", err)
+		if v.guard == nil || v.guard.Name() != parts[1] {
+			return nil, fmt.Errorf("la clé a été créée sur un autre type d'appareil (%s)", parts[1])
+		}
+		if key, err = v.guard.Unprotect(key); err != nil {
+			return nil, fmt.Errorf("la clé est liée à un autre compte utilisateur ou à un autre appareil : %w", err)
 		}
 	}
 	if len(key) != keySize {

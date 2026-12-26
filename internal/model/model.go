@@ -199,6 +199,7 @@ type Message struct {
 	Level Level         `json:"level,omitempty"`
 	Items []MessageItem `json:"items,omitempty"`
 	Text  string        `json:"text,omitempty"` // phrase finale
+	Page  string        `json:"page,omitempty"` // écran de l'interface à ouvrir
 }
 
 // MessageItem décrit une alerte dans un message.

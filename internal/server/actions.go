@@ -373,6 +373,7 @@ func (s *Server) reset(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	s.phone.close()
+	s.settingsChanged()
 	slog.Info("données effacées à la demande de l'utilisateur")
 	s.Engine.SourcesChanged()
 	w.WriteHeader(http.StatusNoContent)
@@ -520,5 +521,6 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	if before.HIBPKey != after.HIBPKey || before.Welcomed != after.Welcomed {
 		s.evaluate()
 	}
+	s.settingsChanged()
 	w.WriteHeader(http.StatusNoContent)
 }

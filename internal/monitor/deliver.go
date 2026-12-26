@@ -29,7 +29,7 @@ func (e *Engine) deliver(ctx context.Context) {
 		return
 	}
 	set := e.Settings()
-	active := notify.Enabled(&set)
+	active := e.Sender.Enabled(&set)
 	for _, d := range due {
 		if !slices.Contains(active, d.Channel) {
 			e.drop(d) // canal désactivé entre-temps

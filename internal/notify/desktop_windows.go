@@ -8,8 +8,8 @@ import (
 	"syscall"
 )
 
-// DesktopAvailable indique si une notification peut s'afficher ici.
-func DesktopAvailable() bool { return true }
+// desktopAvailable indique si une notification peut s'afficher ici.
+func desktopAvailable() bool { return true }
 
 // toast affiche une notification Windows. Un clic ouvre l'interface.
 const toast = `$ErrorActionPreference = 'Stop'

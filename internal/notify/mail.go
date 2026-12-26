@@ -104,7 +104,7 @@ func mailBody(m model.Mail, msg model.Message, now time.Time) []byte {
 	}
 	b.WriteString("\r\n")
 	q := quotedprintable.NewWriter(&b)
-	_, _ = q.Write([]byte(strings.ReplaceAll(Plain(msg)+"\n\n-- \nMessage envoyé par VigiFuite depuis votre ordinateur.\n", "\n", "\r\n")))
+	_, _ = q.Write([]byte(strings.ReplaceAll(Plain(msg)+"\n\n-- \nMessage envoyé par VigiFuite depuis votre propre appareil.\n", "\n", "\r\n")))
 	_ = q.Close()
 	return b.Bytes()
 }

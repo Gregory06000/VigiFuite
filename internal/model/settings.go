@@ -5,6 +5,7 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -62,7 +63,11 @@ type Mail struct {
 
 // DefaultSettings renvoie les réglages d'une première installation.
 func DefaultSettings() Settings {
-	return Settings{Interval: DefaultInterval, NotifyFrom: LevelModerate, Desktop: true}
+	s := Settings{Interval: DefaultInterval, NotifyFrom: LevelModerate, Desktop: true}
+	if runtime.GOOS == "android" {
+		s.Interval = 3 * DefaultInterval // ménage la batterie et le forfait mobile
+	}
+	return s
 }
 
 // SourceEnabled indique si une source est active.

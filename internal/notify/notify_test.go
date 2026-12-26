@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -295,10 +296,26 @@ func TestNotificationDuSysteme(t *testing.T) {
 	if got := desktopBody(two); got != "SFR, Free" {
 		t.Errorf("résumé inattendu : %q", got)
 	}
-	if !DesktopAvailable() {
-		if err := (&Sender{}).Send(context.Background(), Desktop, &model.Settings{}, hostile); err == nil {
+	if s := (&Sender{}); !s.DesktopAvailable() {
+		if err := s.Send(context.Background(), Desktop, &model.Settings{}, hostile); err == nil {
 			t.Error("l'absence de notifications doit être signalée")
 		}
+		if got := s.Enabled(&model.Settings{Desktop: true}); len(got) != 0 {
+			t.Errorf("canaux proposés sans moyen d'afficher une notification : %v", got)
+		}
+	}
+	// Sur un téléphone, l'application s'en charge : elle reçoit aussi l'écran à ouvrir.
+	var shown []string
+	phone := &Sender{System: func(_ context.Context, title, body, page string) error {
+		shown = []string{title, body, page}
+		return nil
+	}}
+	if got := phone.Enabled(&model.Settings{Desktop: true}); !slices.Equal(got, []string{Desktop}) {
+		t.Errorf("canaux inattendus : %v", got)
+	}
+	leak := model.Message{Title: "Fuite de données : SFR", Level: model.LevelHigh, Page: "#/alertes/a1", Items: []model.MessageItem{{Name: "SFR", Lines: []string{"Mots de passe."}}}}
+	if err := phone.Send(context.Background(), Desktop, &model.Settings{}, leak); err != nil || !slices.Equal(shown, []string{"🟠 Fuite de données : SFR", "Mots de passe.", "#/alertes/a1"}) {
+		t.Errorf("notification transmise : %q, %v", shown, err)
 	}
 	if err := (&Sender{}).Send(context.Background(), "pigeon", &model.Settings{}, hostile); err == nil {
 		t.Error("canal inconnu accepté")

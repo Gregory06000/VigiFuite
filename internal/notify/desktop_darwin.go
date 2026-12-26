@@ -5,8 +5,8 @@ import (
 	"os/exec"
 )
 
-// DesktopAvailable indique si une notification peut s'afficher ici.
-func DesktopAvailable() bool { return true }
+// desktopAvailable indique si une notification peut s'afficher ici.
+func desktopAvailable() bool { return true }
 
 func desktopCommand(ctx context.Context, title, body, _ string) *exec.Cmd {
 	return exec.CommandContext(ctx, "/usr/bin/osascript",

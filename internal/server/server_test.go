@@ -168,6 +168,31 @@ func TestAccesReseauAvecMotDePasse(t *testing.T) {
 	a.want(429, "POST", "/api/login", `{"password":"une phrase secrète"}`)
 }
 
+// Sur un téléphone, les autres applications peuvent joindre l'adresse de l'interface :
+// sans le jeton remis à VigiFuite, elles n'obtiennent rien.
+func TestInterfaceReserveeALApplication(t *testing.T) {
+	changed := 0
+	a := launch(t, func(s *Server) { s.Session, s.Changed = "jeton", func() { changed++ } })
+	for _, path := range []string{"/", "/api/health", "/api/state", "/api/export"} {
+		a.want(http.StatusForbidden, "GET", path, "")
+	}
+	a.cookie = &http.Cookie{Name: cookieName, Value: "autre"}
+	a.want(http.StatusForbidden, "GET", "/api/state", "")
+	a.want(http.StatusForbidden, "POST", "/api/login", `{"password":"jeton"}`)
+
+	a.cookie.Value = "jeton"
+	a.want(http.StatusOK, "GET", "/", "")
+	if v := a.state(); v.About.Password {
+		t.Error("il n'y a pas de mot de passe à saisir, donc pas de déconnexion")
+	}
+	a.want(http.StatusForbidden, "GET", "/api/state", "", "Host", "pirate.example")
+	a.want(http.StatusNoContent, "PATCH", "/api/settings", `{"interval":180}`)
+	a.want(http.StatusNoContent, "POST", "/api/reset", "")
+	if changed != 2 {
+		t.Errorf("%d changements de réglages signalés, 2 attendus", changed)
+	}
+}
+
 func TestSecretsJamaisRenvoyes(t *testing.T) {
 	a := launch(t, nil)
 	secrets := []string{"0123456789abcdef0123456789abcdef", "JETONDISCORD", "JETONSLACK", "123456789:AAEabcdefghijklmnopqrstuvwxyz", "motdepassesmtp"}

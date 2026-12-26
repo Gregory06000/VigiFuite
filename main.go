@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -31,6 +32,7 @@ import (
 	"vigifuite/internal/monitor"
 	"vigifuite/internal/notify"
 	"vigifuite/internal/server"
+	"vigifuite/internal/shell"
 	"vigifuite/internal/sources"
 	"vigifuite/internal/store"
 	"vigifuite/internal/vault"
@@ -95,7 +97,9 @@ func run(args []string) error {
 	defer stop()
 	switch command {
 	case "":
-		return launch(ctx, conf)
+		return launch(ctx, conf, nil)
+	case "embedded":
+		return embed(ctx, conf, os.Stdin, os.Stdout)
 	case "version":
 		fmt.Println("VigiFuite", versionName())
 		return nil
@@ -124,8 +128,27 @@ func versionName() string {
 // agent identifie l'application auprès des sites interrogés, jamais l'utilisateur.
 func agent() string { return "VigiFuite/" + versionName() }
 
-// launch démarre l'application et ne rend la main qu'à son arrêt.
-func launch(ctx context.Context, conf config.Config) (err error) {
+// embed sert de moteur à l'application Android : elle l'affiche, transmet ses
+// notifications et décide de son arrêt. Le package shell décrit leur dialogue.
+func embed(ctx context.Context, conf config.Config, in io.Reader, out io.Writer) error {
+	conf.Managed, conf.Port, conf.FixedPort = true, 0, true
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	app := shell.New(out)
+	go func() {
+		app.Listen(in)
+		cancel() // l'application s'est fermée
+	}()
+	err := launch(ctx, conf, app)
+	if err != nil {
+		_ = app.Failed(err)
+	}
+	return err
+}
+
+// launch démarre l'application et ne rend la main qu'à son arrêt. app est
+// l'application qui affiche l'interface, ou nil si c'est le navigateur.
+func launch(ctx context.Context, conf config.Config, app *shell.Shell) (err error) {
 	defer func() {
 		// Lancée d'un double-clic, l'application n'a pas d'autre moyen de se faire entendre.
 		if err != nil && !conf.Managed && !conf.NoBrowser {
@@ -140,7 +163,12 @@ func launch(ctx context.Context, conf config.Config) (err error) {
 	}
 
 	instance, err := desktop.Acquire(conf.Dir)
-	if errors.Is(err, desktop.ErrRunning) {
+	// Sur un téléphone, le moteur précédent est peut-être en train de s'arrêter.
+	for end := time.Now().Add(10 * time.Second); app != nil && errors.Is(err, desktop.ErrRunning) && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond)
+		instance, err = desktop.Acquire(conf.Dir)
+	}
+	if errors.Is(err, desktop.ErrRunning) && app == nil {
 		return join(ctx, conf, err)
 	}
 	if err != nil {
@@ -159,7 +187,11 @@ func launch(ctx context.Context, conf config.Config) (err error) {
 	}
 	journal.Setup(level)
 
-	safe, err := vault.Open(vault.Options{Dir: conf.Dir, KeyFile: conf.KeyFile, Passphrase: conf.Passphrase})
+	options := vault.Options{Dir: conf.Dir, KeyFile: conf.KeyFile, Passphrase: conf.Passphrase}
+	if app != nil {
+		options.Protector = app
+	}
+	safe, err := vault.Open(options)
 	if err != nil {
 		return err
 	}
@@ -204,6 +236,19 @@ func launch(ctx context.Context, conf config.Config) (err error) {
 		ui.Quit = cancel
 		ui.Autostart = desktop.Autostart{Args: autostartArgs(conf)}
 	}
+	schedule := func() {} // les vérifications suivent leur cours tant que le moteur tourne
+	if app != nil {
+		engine.Sender.System = app.Notify
+		ui.Session = rand.Text()
+		schedule = func() {
+			minutes := 0
+			if set := engine.Settings(); !set.Paused {
+				minutes = set.Interval
+			}
+			_ = app.Schedule(minutes)
+		}
+		ui.Changed = schedule
+	}
 	srv := &http.Server{Handler: ui.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()
@@ -216,6 +261,21 @@ func launch(ctx context.Context, conf config.Config) (err error) {
 	}
 	if err := instance.Announce(url); err != nil {
 		slog.Warn("adresse non enregistrée", "erreur", err)
+	}
+	if app != nil {
+		_ = app.Ready(url, ui.Session)
+		schedule()
+		go func() {
+			for {
+				select {
+				case <-app.Checks:
+					engine.Visit(ctx)
+					_ = app.Checked()
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
 	}
 	if !conf.NoBrowser && !conf.Managed {
 		if err := desktop.Open(url); err != nil {

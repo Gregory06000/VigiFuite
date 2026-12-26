@@ -187,3 +187,62 @@ func TestFichierDeCleAilleurs(t *testing.T) {
 		t.Errorf("contenu relu : %q", got)
 	}
 }
+
+// chest imite la protection offerte par un téléphone.
+type chest struct{ lost bool }
+
+func (chest) Name() string { return "keystore" }
+
+func (c chest) Protect(key []byte) ([]byte, error) {
+	if c.lost {
+		return nil, errors.New("indisponible")
+	}
+	return c.flip(key), nil
+}
+
+func (c chest) Unprotect(blob []byte) ([]byte, error) {
+	if c.lost {
+		return nil, errors.New("clé perdue")
+	}
+	return c.flip(blob), nil
+}
+
+func (chest) flip(in []byte) []byte {
+	out := bytes.Clone(in)
+	for i := range out {
+		out[i] ^= 0x5a
+	}
+	return out
+}
+
+func TestCleProtegeeParUneApplication(t *testing.T) {
+	dir := t.TempDir()
+	v := mustOpen(t, Options{Dir: dir, Protector: chest{}})
+	mustWrite(t, v, secret)
+	if v.Protection() != "keystore" {
+		t.Errorf("protection annoncée : %s", v.Protection())
+	}
+	again := mustOpen(t, Options{Dir: dir, Protector: chest{}})
+	if !bytes.Equal(again.Content(), secret) || again.Protection() != "keystore" {
+		t.Errorf("contenu relu : %q, protection %s", again.Content(), again.Protection())
+	}
+
+	// Les fichiers copiés ailleurs, ou un téléphone qui a perdu son secret : rien ne
+	// s'ouvre, et rien n'est effacé.
+	before, _ := os.ReadFile(filepath.Join(dir, vaultFile))
+	for name, o := range map[string]Options{"autre système": {Dir: dir}, "secret perdu": {Dir: dir, Protector: chest{lost: true}}} {
+		if _, err := Open(o); err == nil {
+			t.Errorf("%s : le coffre s'est ouvert", name)
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, vaultFile)); !bytes.Equal(before, after) {
+		t.Error("le coffre a été modifié")
+	}
+
+	// Sans cette protection, la clé repose sur les droits du fichier.
+	plain := mustOpen(t, Options{Dir: t.TempDir(), Protector: chest{lost: true}})
+	mustWrite(t, plain, secret)
+	if plain.Protection() != "keyfile" {
+		t.Errorf("protection annoncée : %s", plain.Protection())
+	}
+}

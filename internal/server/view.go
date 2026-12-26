@@ -271,7 +271,7 @@ func (s *Server) settings(set *model.Settings, st *model.State) settingsView {
 		}
 	}
 	for _, c := range []channel{
-		{ID: notify.Desktop, Available: notify.DesktopAvailable(), Enabled: set.Desktop, Ready: true},
+		{ID: notify.Desktop, Available: s.Engine.Sender.DesktopAvailable(), Enabled: set.Desktop, Ready: true},
 		{ID: notify.Discord, Available: true, Enabled: set.Discord.Enabled, Ready: set.Discord.URL != ""},
 		{ID: notify.Slack, Available: true, Enabled: set.Slack.Enabled, Ready: set.Slack.URL != ""},
 		{ID: notify.Telegram, Available: true, Enabled: set.Telegram.Enabled, Ready: set.Telegram.Token != "", ChatID: set.Telegram.ChatID},

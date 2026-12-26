@@ -33,17 +33,17 @@ var Names = map[string]string{
 }
 
 // Enabled liste les canaux activés par l'utilisateur.
-func Enabled(s *model.Settings) []string {
+func (s *Sender) Enabled(set *model.Settings) []string {
 	var out []string
 	for _, c := range []struct {
 		id string
 		on bool
 	}{
-		{Desktop, s.Desktop && DesktopAvailable()},
-		{Discord, s.Discord.Enabled},
-		{Slack, s.Slack.Enabled},
-		{Telegram, s.Telegram.Enabled},
-		{Mail, s.Mail.Enabled},
+		{Desktop, set.Desktop && s.DesktopAvailable()},
+		{Discord, set.Discord.Enabled},
+		{Slack, set.Slack.Enabled},
+		{Telegram, set.Telegram.Enabled},
+		{Mail, set.Mail.Enabled},
 	} {
 		if c.on {
 			out = append(out, c.id)
@@ -56,9 +56,11 @@ func Enabled(s *model.Settings) []string {
 // de l'utilisateur n'y figurent jamais. link renvoie la page de changement de mot
 // de passe d'un service, si elle est connue.
 func Compose(list []model.Alert, discreet bool, link func(model.Alert) string) model.Message {
-	m := model.Message{Title: "Fuite de données"}
+	m := model.Message{Title: "Fuite de données", Page: "#/alertes"}
 	if len(list) > 1 {
 		m.Title = fmt.Sprintf("%d fuites de données", len(list))
+	} else if len(list) == 1 {
+		m.Page += "/" + list[0].ID
 	}
 	for i := range list {
 		m.Level = max(m.Level, risk.AlertLevel(&list[i]))
@@ -120,6 +122,10 @@ type Sender struct {
 	HTTP        *fetch.Client
 	TelegramAPI string // vide : adresse officielle
 	AppURL      string // adresse de l'interface, ouverte au clic sur une notification
+
+	// System affiche les notifications du système à la place du moteur, quand il n'en
+	// a pas le droit lui-même. page est l'écran à ouvrir.
+	System func(ctx context.Context, title, body, page string) error
 }
 
 // Send envoie un message sur un canal.

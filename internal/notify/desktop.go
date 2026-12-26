@@ -9,11 +9,18 @@ import (
 	"vigifuite/internal/text"
 )
 
+// DesktopAvailable indique si une notification du système peut s'afficher ici.
+func (s *Sender) DesktopAvailable() bool { return s.System != nil || desktopAvailable() }
+
 // sendDesktop affiche une notification du système. Les textes sont transmis
 // comme arguments ou variables d'environnement, jamais insérés dans une ligne de
 // commande : un nom de service piégé ne peut rien exécuter.
 func (s *Sender) sendDesktop(ctx context.Context, m model.Message) error {
-	cmd := desktopCommand(ctx, badge(m.Level)+" "+m.Title, desktopBody(m), s.AppURL)
+	title := badge(m.Level) + " " + m.Title
+	if s.System != nil {
+		return s.System(ctx, title, desktopBody(m), m.Page)
+	}
+	cmd := desktopCommand(ctx, title, desktopBody(m), s.AppURL+m.Page)
 	if cmd == nil {
 		return errors.New("les notifications du système ne sont pas disponibles sur cet appareil")
 	}

@@ -134,9 +134,7 @@ func (m *Manager) Refresh(ctx context.Context, enabled func(string) bool, manual
 		})
 	}
 	wg.Wait()
-	if ctx.Err() == nil {
-		m.saveMeta()
-	}
+	m.saveMeta() // même en cas d'arrêt : ce qui vient d'être lu ne sera pas redemandé
 	return changed
 }
 

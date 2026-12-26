@@ -33,7 +33,8 @@ type Engine struct {
 	Sender    *notify.Sender
 	Effective func(model.Settings) model.Settings // réglages imposés par l'environnement
 
-	wake chan struct{}
+	wake   chan struct{}
+	visits chan chan struct{}
 
 	mu      sync.Mutex
 	known   *known
@@ -54,6 +55,7 @@ type Status struct {
 // Init prépare le moteur. Elle doit être appelée avant toute autre méthode.
 func (e *Engine) Init() {
 	e.wake = make(chan struct{}, 1)
+	e.visits = make(chan chan struct{})
 	if e.Effective == nil {
 		e.Effective = func(s model.Settings) model.Settings { return s }
 	}
@@ -78,13 +80,37 @@ func (e *Engine) Run(ctx context.Context) {
 			return
 		case <-e.wake:
 			e.cycle(ctx, true)
+		case done := <-e.visits:
+			e.turn(ctx)
+			close(done)
 		case <-tick.C:
-			if e.due(time.Now()) {
-				e.cycle(ctx, false)
-			} else {
-				e.deliver(ctx)
-			}
+			e.turn(ctx)
 		}
+	}
+}
+
+// turn vérifie les sources si c'est l'heure, sinon envoie les messages en attente.
+func (e *Engine) turn(ctx context.Context) {
+	if e.due(time.Now()) {
+		e.cycle(ctx, false)
+	} else {
+		e.deliver(ctx)
+	}
+}
+
+// Visit fait ce que l'heure demande, sans attendre le prochain battement, et rend la
+// main quand c'est fini. Android réveille ainsi le moteur de temps en temps, quand
+// l'application est fermée.
+func (e *Engine) Visit(ctx context.Context) {
+	done := make(chan struct{})
+	select {
+	case e.visits <- done:
+	case <-ctx.Done():
+		return
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
 }
 
@@ -231,7 +257,7 @@ func (e *Engine) enqueue(st *model.State, list []model.Alert, now time.Time) {
 		}
 		return ""
 	}
-	channels := notify.Enabled(&set)
+	channels := e.Sender.Enabled(&set)
 	slog.Info("nouvelles alertes", "nombre", len(list), "canaux", channels)
 	for _, ch := range channels {
 		discreet := set.Discreet && ch != notify.Desktop

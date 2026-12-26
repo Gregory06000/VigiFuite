@@ -406,3 +406,32 @@ func TestActualite(t *testing.T) {
 		t.Fatalf("actualité inattendue : %+v", got)
 	}
 }
+
+// Un téléphone réveille le moteur de temps en temps : il fait ce que l'heure demande,
+// puis le dit.
+func TestVisite(t *testing.T) {
+	b := newBench(t)
+	e := b.start()
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.Run(ctx); close(done) }()
+	e.Visit(ctx) // attend la première vérification
+	first := e.Status().Last
+	if first.IsZero() {
+		t.Fatal("la visite n'a pas attendu la fin de la vérification")
+	}
+	e.Visit(ctx)
+	if got := e.Status().Last; !got.Equal(first) {
+		t.Error("sources interrogées avant l'heure")
+	}
+	e.mu.Lock()
+	e.next = time.Now().Add(-time.Minute)
+	e.mu.Unlock()
+	e.Visit(ctx)
+	if got := e.Status().Last; !got.After(first) {
+		t.Error("vérification due non faite")
+	}
+	stop()
+	<-done
+	e.Visit(ctx) // moteur arrêté : ne doit pas bloquer
+}

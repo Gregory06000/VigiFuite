@@ -38,6 +38,9 @@ type Server struct {
 	Locked     []string // réglages imposés par l'environnement
 	Hosts      []string // noms acceptés en plus de la machine locale
 	Password   string   // mot de passe d'accès, facultatif
+	// Session réserve l'interface à l'application qui l'affiche : sur un téléphone, les
+	// autres applications peuvent joindre la même adresse. Vide : pas d'application.
+	Session string
 	// PhoneAccess permet d'ouvrir l'accès depuis un téléphone dans les réglages. Sinon,
 	// il dépend de la configuration : conteneur, ou mot de passe d'accès déjà défini.
 	PhoneAccess bool
@@ -45,6 +48,7 @@ type Server struct {
 
 	Quit      func() // arrête l'application ; nil si ce n'est pas possible d'ici
 	Autostart Autostart
+	Changed   func() // appelée quand les réglages changent, facultative
 
 	phone phone
 }
@@ -66,6 +70,7 @@ var contentTypes = map[string]string{
 // Handler sert l'interface habituelle.
 func (s *Server) Handler() http.Handler {
 	d := &door{
+		token:   s.Session,
 		host:    s.allowedHost,
 		refusal: "ce nom d'hôte n'est pas autorisé. Pour ouvrir VigiFuite depuis un autre appareil, définissez VIGIFUITE_ALLOWED_HOSTS et VIGIFUITE_PASSWORD.",
 		help:    "saisissez le mot de passe choisi à l'installation",
@@ -272,6 +277,13 @@ func (s *Server) update(w http.ResponseWriter, fn func(*model.State) error) bool
 func unsaved(w http.ResponseWriter, err error) {
 	slog.Error("modification non enregistrée", "erreur", err)
 	fail(w, http.StatusInternalServerError, "la modification n'a pas pu être enregistrée. Vérifiez l'espace disponible et les droits du dossier de données")
+}
+
+// settingsChanged prévient l'application qui planifie les vérifications.
+func (s *Server) settingsChanged() {
+	if s.Changed != nil {
+		s.Changed()
+	}
 }
 
 // evaluate recalcule les alertes après une modification de la liste.
