@@ -359,11 +359,13 @@ async function navigation() {
     return await front() === APP;
   });
 
+  await page("location.hash = '#/reglages'"); // un « retour » de trop a pu changer de page
   await shell('cmd uimode night yes');
   await until('la même page en sombre', () => page("location.hash === '#/reglages' && matchMedia('(prefers-color-scheme: dark)').matches"));
   await page("location.hash = '#/'");
   await shot('sombre', true);
   await shell('cmd uimode night no');
+  await until('la page de nouveau claire', () => page("matchMedia('(prefers-color-scheme: light)').matches"));
 }
 
 async function killed() {
