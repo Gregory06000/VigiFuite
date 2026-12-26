@@ -1,6 +1,6 @@
 # Contribuer à VigiFuite
 
-Merci de votre aide ! Un lien mort, un service français oublié ou une phrase peu claire sont aussi utiles qu'une nouvelle fonction. Pour signaler un problème, [ouvrez un ticket](https://github.com/Gregory06000/SkillFinder/issues). Pour une faille, suivez [Signaler une faille](docs/SECURITE.md#signaler-une-faille).
+Merci de votre aide ! Un lien mort, un service français oublié ou une phrase peu claire sont aussi utiles qu'une nouvelle fonction. Pour signaler un problème, [ouvrez un ticket](https://github.com/Gregory06000/VigiFuite/issues). Pour une faille, suivez [Signaler une faille](docs/SECURITE.md#signaler-une-faille).
 
 - [Lancer le projet](#lancer-le-projet)
 - [Tester](#tester)
@@ -15,8 +15,8 @@ Merci de votre aide ! Un lien mort, un service français oublié ou une phrase 
 Il faut seulement [Go](https://go.dev/dl/) 1.25 ou plus récent. Il n'y a aucune dépendance à installer.
 
 ```sh
-git clone https://github.com/Gregory06000/SkillFinder.git
-cd SkillFinder/vigifuite
+git clone https://github.com/Gregory06000/VigiFuite.git
+cd VigiFuite
 go run . --data data
 ```
 
@@ -52,8 +52,8 @@ Sur GitHub, les tests s'exécutent sous Windows, macOS et Linux à chaque modifi
 
 La plupart des liens viennent de projets ouverts à tous. **Corrigez-les à la source** : tous leurs utilisateurs en profiteront.
 
-- suppression de compte : [JustDeleteMe](https://github.com/jdm-contrib/jdm) ;
-- double authentification : [2FA Directory](https://github.com/2factorauth/twofactorauth) ;
+- suppression de compte : [JustDeleteMe](https://github.com/jdm-contrib/jdm) ;
+- double authentification : [2FA Directory](https://github.com/2factorauth/twofactorauth) ;
 - changement de mot de passe : [Apple Password Manager Resources](https://github.com/apple/password-manager-resources).
 
 Les services français absents de ces bases, ou à qui il y manque un lien, se trouvent dans `tools/gencatalog/complement_fr.json`, à raison d'une ligne par service :
@@ -109,19 +109,19 @@ Pour un simple exécutable destiné à votre propre ordinateur, `go build` suffi
 Réservé aux responsables du projet :
 
 1. Mettez à jour le [catalogue de liens](#corriger-ou-ajouter-un-lien), puis vérifiez que les tests et les sources passent sur GitHub.
-2. Envoyez une étiquette au format `vigifuite-v1.0.0` :
+2. Envoyez une étiquette au format `v1.0.0` :
 
    ```sh
-   git tag vigifuite-v1.0.0
-   git push origin vigifuite-v1.0.0
+   git tag v1.0.0
+   git push origin v1.0.0
    ```
 
-3. GitHub construit les fichiers et l'image Docker, puis publie la version. Relisez les notes de version, créées automatiquement. Faute de Mac disponible, GitHub annule parfois le travail au bout d'un quart d'heure : relancez-le avec **Re-run failed jobs**.
+3. GitHub construit les fichiers et l'image Docker, puis publie la version. Relisez les notes de version, créées automatiquement. Faute de Mac disponible, GitHub annule parfois le travail au bout d'un quart d'heure : relancez-le avec **Re-run failed jobs**.
 4. La première fois, l'image Docker est privée. Dans les paramètres du paquet `vigifuite`, ouvrez **Change visibility** et choisissez **Public** ([aide de GitHub](https://docs.github.com/fr/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)). Ce choix est définitif.
 
-Une étiquette comme `vigifuite-v1.1.0-rc1` publie une version d'essai, que les liens du README ignorent.
+Une étiquette comme `v1.1.0-rc1` publie une version d'essai, que les liens du README ignorent.
 
-Les liens de téléchargement mènent à la dernière version publiée **dans le dépôt**. Si d'autres projets du dépôt publient aussi des versions, installez VigiFuite dans un dépôt à part. Il suffit d'y copier le contenu de ce dossier et les workflows `.github/workflows/vigifuite-*.yml`, puis d'adapter les adresses et les chemins.
+Pour publier depuis votre propre copie (« fork »), remplacez d'abord `Gregory06000/VigiFuite` et `ghcr.io/gregory06000` dans la documentation. Sans cela, ses liens mèneraient aux versions d'origine.
 
 ## Règles du projet
 

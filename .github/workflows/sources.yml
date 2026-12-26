@@ -1,13 +1,14 @@
 # Une fois par semaine, interroge réellement les sources et les liens français.
 # Un échec signale un site qui a changé de format ou une page disparue.
-name: VigiFuite, sources
+name: Sources
 
 on:
   schedule:
     - cron: "23 5 * * 1"
   workflow_dispatch:
   push:
-    paths: ["vigifuite/internal/sources/**", "vigifuite/tools/gencatalog/complement_fr.json", ".github/workflows/vigifuite-sources.yml"]
+    branches: ["**"] # et non les étiquettes de version
+    paths: ["internal/sources/**", "tools/gencatalog/complement_fr.json", ".github/workflows/sources.yml"]
 
 permissions:
   contents: read
@@ -15,9 +16,6 @@ permissions:
 jobs:
   sources:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: vigifuite
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

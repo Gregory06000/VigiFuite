@@ -67,6 +67,6 @@ Il est fermé tant que vous ne l'ouvrez pas dans les réglages. Il a son propre 
 
 ## Signaler une faille
 
-Ne la décrivez pas dans un ticket public. Dans [l'onglet Security du projet](https://github.com/Gregory06000/SkillFinder/security), cliquez sur **Report a vulnerability** pour écrire en privé aux responsables. Si ce bouton n'apparaît pas, ouvrez un ticket qui demande seulement un moyen de contact.
+Ne la décrivez pas dans un ticket public. Dans [l'onglet Security du projet](https://github.com/Gregory06000/VigiFuite/security), cliquez sur **Report a vulnerability** pour écrire en privé aux responsables. Si ce bouton n'apparaît pas, ouvrez un ticket qui demande seulement un moyen de contact.
 
 Précisez la version (en bas des réglages), le système et les étapes pour reproduire le problème.

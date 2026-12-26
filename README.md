@@ -54,14 +54,14 @@ La gravité suit les couleurs de la vigilance météo :
 
 | Votre appareil | À télécharger |
 | --- | --- |
-| Windows 10 ou 11 | [VigiFuite-Windows.exe](https://github.com/Gregory06000/SkillFinder/releases/latest/download/VigiFuite-Windows.exe) |
-| Windows sur processeur ARM | [VigiFuite-Windows-ARM.exe](https://github.com/Gregory06000/SkillFinder/releases/latest/download/VigiFuite-Windows-ARM.exe) |
-| Mac, avec macOS 13 ou plus récent | [VigiFuite-macOS.zip](https://github.com/Gregory06000/SkillFinder/releases/latest/download/VigiFuite-macOS.zip) |
-| Linux sur PC | [VigiFuite-Linux-x64.tar.gz](https://github.com/Gregory06000/SkillFinder/releases/latest/download/VigiFuite-Linux-x64.tar.gz) |
-| Linux sur Raspberry Pi ou autre ARM | [64 bits](https://github.com/Gregory06000/SkillFinder/releases/latest/download/VigiFuite-Linux-ARM64.tar.gz) ou [32 bits](https://github.com/Gregory06000/SkillFinder/releases/latest/download/VigiFuite-Linux-ARMv7.tar.gz) |
+| Windows 10 ou 11 | [VigiFuite-Windows.exe](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Windows.exe) |
+| Windows sur processeur ARM | [VigiFuite-Windows-ARM.exe](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Windows-ARM.exe) |
+| Mac, avec macOS 13 ou plus récent | [VigiFuite-macOS.zip](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-macOS.zip) |
+| Linux sur PC | [VigiFuite-Linux-x64.tar.gz](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Linux-x64.tar.gz) |
+| Linux sur Raspberry Pi ou autre ARM | [64 bits](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Linux-ARM64.tar.gz) ou [32 bits](https://github.com/Gregory06000/VigiFuite/releases/latest/download/VigiFuite-Linux-ARMv7.tar.gz) |
 | Serveur, NAS ou tout appareil avec Docker | [Suivez la partie Docker](#docker) |
 
-> **Un lien ne fonctionne pas ?** Ces fichiers n'existent qu'à partir de la première version [publiée](https://github.com/Gregory06000/SkillFinder/releases). En attendant, utilisez [Docker](#docker) ou [construisez-les vous-même](CONTRIBUTING.md#construire-les-téléchargements).
+> **Un lien ne fonctionne pas ?** Ces fichiers n'existent qu'à partir de la première version [publiée](https://github.com/Gregory06000/VigiFuite/releases). En attendant, utilisez [Docker](#docker) ou [construisez-les vous-même](CONTRIBUTING.md#construire-les-téléchargements).
 
 ### Windows
 
@@ -95,8 +95,8 @@ VigiFuite apparaît dans le menu de vos applications. L'installation se fait dan
 Il vous faut [Docker](https://docs.docker.com/get-started/get-docker/) et Git.
 
 ```sh
-git clone https://github.com/Gregory06000/SkillFinder.git
-cd SkillFinder/vigifuite
+git clone https://github.com/Gregory06000/VigiFuite.git
+cd VigiFuite
 docker compose up -d --build
 ```
 
@@ -132,7 +132,7 @@ certutil -hashfile VigiFuite-Windows.exe SHA256   # Windows : comparez avec le f
 GitHub atteste aussi que chaque fichier a été construit à partir de ce code :
 
 ```sh
-gh attestation verify VigiFuite-Windows.exe --repo Gregory06000/SkillFinder
+gh attestation verify VigiFuite-Windows.exe --repo Gregory06000/VigiFuite
 ```
 
 </details>
@@ -248,7 +248,7 @@ Votre liste, vos adresses, vos clés et vos réglages sont chiffrés (AES-256) d
 Sur un appareil toujours allumé, VigiFuite surveille même quand votre ordinateur est éteint. Pour l'ouvrir depuis vos autres appareils :
 
 1. Installez-le avec [Docker](#docker).
-2. Dans le dossier `vigifuite`, copiez `.env.example` sous le nom `.env`, puis renseignez ces deux lignes. La première est un mot de passe d'accès d'au moins 8 caractères. La seconde contient le nom ou l'adresse IP du serveur, tels que vous les tapez dans le navigateur :
+2. Dans le dossier `VigiFuite`, copiez `.env.example` sous le nom `.env`, puis renseignez ces deux lignes. La première est un mot de passe d'accès d'au moins 8 caractères. La seconde contient le nom ou l'adresse IP du serveur, tels que vous les tapez dans le navigateur :
 
    ```sh
    VIGIFUITE_PASSWORD=une longue phrase de passe
@@ -284,7 +284,7 @@ Les secrets peuvent aussi être lus dans un fichier, comme les « secrets » d
 
 ## Mettre à jour, déplacer, désinstaller
 
-**Mettre à jour.** VigiFuite ne se met pas à jour seul. Pour être averti d'une nouvelle version, cliquez sur **Watch**, **Custom**, puis **Releases** en haut de [la page du projet](https://github.com/Gregory06000/SkillFinder). Vos données sont conservées.
+**Mettre à jour.** VigiFuite ne se met pas à jour seul. Pour être averti d'une nouvelle version, cliquez sur **Watch**, **Custom**, puis **Releases** en haut de [la page du projet](https://github.com/Gregory06000/VigiFuite). Vos données sont conservées.
 
 - Windows et macOS : dans **Réglages**, partie **Application**, cliquez sur **Arrêter VigiFuite**, remplacez l'ancien fichier par le nouveau et ouvrez-le.
 - Linux : arrêtez VigiFuite de la même façon, puis relancez `installer.sh` depuis la nouvelle archive.
@@ -342,7 +342,7 @@ Si rien n'y fait, le pare-feu de l'ordinateur bloque sans doute la connexion :
 
 Aucune source n'a répondu depuis plus de 24 heures. Vérifiez votre connexion, puis regardez la cause affichée sous chaque source, dans **Réglages**. Si une seule source est en panne, les autres prennent le relais et VigiFuite réessaie de lui-même.
 
-Pour un diagnostic complet, lancez `vigifuite sources` dans un terminal, ou `docker compose exec vigifuite /vigifuite sources` avec Docker. Si une source « ne contient aucune entrée reconnue », son format a changé : signalez-le dans [les tickets du projet](https://github.com/Gregory06000/SkillFinder/issues).
+Pour un diagnostic complet, lancez `vigifuite sources` dans un terminal, ou `docker compose exec vigifuite /vigifuite sources` avec Docker. Si une source « ne contient aucune entrée reconnue », son format a changé : signalez-le dans [les tickets du projet](https://github.com/Gregory06000/VigiFuite/issues).
 
 </details>
 

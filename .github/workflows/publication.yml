@@ -1,16 +1,12 @@
-# Publie une version quand une étiquette « vigifuite-v1.2.3 » est envoyée :
+# Publie une version quand une étiquette « v1.2.3 » est envoyée :
 # fichiers à télécharger et image Docker.
-name: VigiFuite, publication
+name: Publication
 
 on:
   push:
-    tags: ["vigifuite-v*"]
+    tags: ["v*"]
 
 permissions: {}
-
-defaults:
-  run:
-    working-directory: vigifuite
 
 jobs:
   telechargements:
@@ -28,17 +24,17 @@ jobs:
           go-version: "1.27.x"
           cache: false
       - run: go test ./...
-      - run: packaging/construire.sh "${GITHUB_REF_NAME#vigifuite-v}"
+      - run: packaging/construire.sh "${GITHUB_REF_NAME#v}"
       - name: Preuve d'origine des fichiers
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: vigifuite/dist/VigiFuite-*
+          subject-path: dist/VigiFuite-*
       - name: Publication
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes \
-            --title "VigiFuite ${GITHUB_REF_NAME#vigifuite-v}" \
+            --title "VigiFuite ${GITHUB_REF_NAME#v}" \
             ${{ contains(github.ref_name, '-rc') && '--prerelease' || '' }}
 
   docker:
@@ -55,7 +51,7 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vigifuite"
-          version="${GITHUB_REF_NAME#vigifuite-v}"
+          version="${GITHUB_REF_NAME#v}"
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           tags=(--tag "$image:$version")
           # « latest » ne désigne que des versions définitives.

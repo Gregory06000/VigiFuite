@@ -1,17 +1,15 @@
-name: VigiFuite, tests
+name: Tests
 
 on:
   push:
-    paths: ["vigifuite/**", ".github/workflows/vigifuite-tests.yml"]
+    branches: [main]
   pull_request:
-    paths: ["vigifuite/**", ".github/workflows/vigifuite-tests.yml"]
 
 permissions:
   contents: read
 
 defaults:
   run:
-    working-directory: vigifuite
     shell: bash
 
 jobs:
