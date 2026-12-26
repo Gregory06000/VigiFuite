@@ -63,11 +63,11 @@ async function colors() {
   return found.size;
 }
 
-/** Photographie l'écran. Si c'est cette page qu'il montre, attend qu'elle soit dessinée. */
+/** Photographie l'écran. ours : il montre la page de l'application, qu'il faut attendre. */
 let shots = 0;
-async function shot(name, page) {
+async function shot(name, ours) {
   await sleep(1000); // fin des animations
-  if (page) {
+  if (ours) {
     const start = Date.now();
     await until(`« ${name} » dessinée`, async () => await colors() > 8, 30);
     if (Date.now() - start > 2000) console.log(`  « ${name} » dessinée après ${Math.round((Date.now() - start) / 1000)} s`);
@@ -86,7 +86,7 @@ async function explain() {
     console.log(`\n$ ${command}\n${(await shell(command).catch((e) => e.message)).split('\n').slice(0, 60).join('\n')}`);
   }
   await open();
-  const { settings: { welcomed, paused }, services, alerts, monitor } = await api(await attach(), 'GET', 'state');
+  const { settings: { welcomed, paused }, services, alerts, monitor } = await api('GET', 'state');
   console.log(JSON.stringify({
     welcomed, paused, monitor,
     services: services.map(({ name, domain, since }) => ({ name, domain, since })),
@@ -129,12 +129,12 @@ const evict = () => until("l'application fermée", async () => {
   await shell(`am kill --user 0 ${APP}`);
   return !await appRuns() && !await engineRuns();
 });
-const open = (page = '') => shell(`am start -W -n ${APP}/.MainActivity${page && ` --es page '${page}'`}`);
+const open = () => shell(`am start -W -n ${APP}/.MainActivity`);
 
 // --- Page affichée par l'application ---
 
-/** Se branche sur la page, par le protocole de débogage de Chrome. */
-const attach = () => until("la page de l'application", async () => {
+/** Se branche sur la page, par le protocole de débogage de Chrome. Renvoie de quoi l'interroger. */
+async function connect() {
   const pid = (await shell(`pidof ${APP}`)).trim();
   await adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
   const target = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => t.url.startsWith('http://127.0.0.1'));
@@ -144,40 +144,47 @@ const attach = () => until("la page de l'application", async () => {
   const waiting = new Map();
   socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); };
   let id = 0;
-  const page = async (expression) => {
-    const m = await new Promise((resolve, reject) => {
-      if (socket.readyState !== WebSocket.OPEN) throw new Error('page fermée');
-      socket.onclose = () => reject(new Error('page fermée'));
-      setTimeout(() => reject(new Error('la page ne répond plus')), 30_000).unref();
-      id += 1;
-      waiting.set(id, resolve);
-      socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
-    });
-    if (m.error) throw new Error(m.error.message);
-    const { exceptionDetails: failure, result } = m.result;
-    if (failure) throw new Error(failure.exception?.description ?? failure.text);
-    return result.value;
-  };
-  if (await page('document.readyState') === 'complete') return page;
+  const ask = (expression) => new Promise((resolve, reject) => {
+    socket.onclose = () => reject(new Error('page fermée'));
+    setTimeout(() => reject(new Error('la page ne répond plus')), 30_000).unref();
+    id += 1;
+    waiting.set(id, resolve);
+    socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
+  });
+  if ((await ask('document.readyState')).result.result.value === 'complete') return { ask, socket };
   socket.close(); // une page qui se charge peut perdre ce qu'on lui demande
   return null;
-});
+}
+
+/**
+ * Évalue une expression dans la page. Android remplace parfois celle-ci de lui-même, par
+ * exemple s'il manque de mémoire : l'essai se branche alors sur la nouvelle.
+ */
+let link;
+async function page(expression) {
+  if (link?.socket.readyState !== WebSocket.OPEN) link = await until("la page de l'application", connect);
+  const m = await link.ask(expression);
+  if (m.error) throw new Error(m.error.message);
+  const { exceptionDetails: failure, result } = m.result;
+  if (failure) throw new Error(failure.exception?.description ?? failure.text);
+  return result.value;
+}
 
 // La page ajoute des espaces insécables et des caractères invisibles : on les ignore.
 const plain = "((e) => e.innerText.replace(/\\u2060/g, '').replace(/[\\u00a0\\u202f]/g, ' ').trim())";
-const shows = (page, words) => until(`« ${words} » dans la page`, () => page(`${plain}(document.body).includes(${JSON.stringify(words)})`));
-const press = (page, label) => until(`le bouton « ${label} »`, () => page(`(() => {
+const shows = (words) => until(`« ${words} » dans la page`, () => page(`${plain}(document.body).includes(${JSON.stringify(words)})`));
+const press = (label) => until(`le bouton « ${label} »`, () => page(`(() => {
   const e = [...document.querySelectorAll('a, button, label')].find((x) => ${plain}(x).startsWith(${JSON.stringify(label)}) && !x.disabled);
   if (e) { e.scrollIntoView({ block: 'center' }); e.click(); }
   return Boolean(e);
 })()`));
-async function api(page, method, path, body) {
+async function api(method, path, body) {
   const [status, text] = await page(`fetch('/api/${path}', { method: '${method}'${body ? `, headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))}` : ''} })
     .then((r) => r.text().then((t) => [r.status, t]))`);
   assert.ok(status < 300, `${method} ${path} : ${status} ${text}`);
   return text && JSON.parse(text);
 }
-const allowed = async (page) => JSON.parse(await page('VigiFuiteAndroid.allowed()'));
+const allowed = async () => JSON.parse(await page('VigiFuiteAndroid.allowed()'));
 
 // --- Fausse source ---
 
@@ -216,49 +223,45 @@ async function first(modern) {
   publish('Mairie de Lyon', 'Noms');
   await write('files/essai.properties', settings.join('\n'));
   await open();
-  if (!modern) {
-    await visible(/version plus récente du composant/);
-    await shot('composant-ancien');
-    await write('files/essai.properties', [...settings, 'WEBVIEW=0'].join('\n'));
-    await key('KEYCODE_HOME');
-    await open();
-  }
-  const page = await attach();
   if (modern) {
-    await shows(page, 'Soyez prévenu');
-    await shot('bienvenue', page);
+    await shows('Soyez prévenu');
+    await shot('bienvenue', true);
     for (const name of ['Free', 'Netflix', 'Leboncoin']) {
-      await press(page, name);
+      await press(name);
       await until(`${name} choisi`, () => page(`[...document.querySelectorAll('.pick[aria-pressed=true]')].some((x) => x.innerText.trim() === '${name}')`));
     }
-    await press(page, 'Commencer la surveillance');
+    await press('Commencer la surveillance');
     if (sdk >= 33) {
       await visible(/envoyer des notifications/);
       await shot('demande-notifications');
       await touch(/^Autoriser$/i);
     }
-    await shows(page, 'Dernière vérification');
-    await until('les notifications autorisées', async () => (await allowed(page)).notifications);
+    await shows('Dernière vérification');
+    await until('les notifications autorisées', async () => (await allowed()).notifications);
   } else {
-    await api(page, 'PATCH', 'settings', { welcomed: true });
+    await visible(/version plus récente du composant/);
+    await shot('composant-ancien');
+    await write('files/essai.properties', [...settings, 'WEBVIEW=0'].join('\n'));
+    await key('KEYCODE_HOME');
+    await open();
+    await api('PATCH', 'settings', { welcomed: true });
   }
-  await api(page, 'POST', 'services', { name: 'Tartempion', domain: 'tartempion.fr', email: 'alice@exemple.fr' });
+  await api('POST', 'services', { name: 'Tartempion', domain: 'tartempion.fr', email: 'alice@exemple.fr' });
   const state = await until('les réponses des sources', async () => {
-    const answer = await api(page, 'GET', 'state');
+    const answer = await api('GET', 'state');
     const real = answer.sources.find((s) => s.id === 'hibp');
     // Internet n'est pas toujours prêt juste après le démarrage du téléphone.
-    if (real.error) await api(page, 'POST', 'check');
+    if (real.error) await api('POST', 'check');
     assert.ok(real.count > 500, `Have I Been Pwned : ${real.count} fuites, ${real.error}`);
     return !answer.monitor.running && answer.sources.every((s) => s.checkedAt || s.error) && answer;
   }, 150);
   assert.equal(state.about.protection, 'keystore');
   assert.equal(state.settings.interval, 180);
-  if (modern) await shot('tableau-de-bord', page);
+  if (modern) await shot('tableau-de-bord', true);
 
   const planned = await until('la tâche planifiée', job);
   assert.match(planned, /interval=\+3h0m0s0ms/);
   assert.match(planned, /PERSISTED/i);
-  return page;
 }
 
 async function closed(modern) {
@@ -278,61 +281,53 @@ async function closed(modern) {
   await visible(/Fuite de données.{1,4}Tartempion/);
   await shot('notification');
   await touch(/Fuite de données.{1,4}Tartempion/);
-  const page = await attach();
   await until("la page de l'alerte", () => page("location.hash.startsWith('#/alertes/')"));
   if (modern) {
-    await shows(page, 'Tartempion');
-    await shot('alerte', page);
+    await shows('Tartempion');
+    await shot('alerte', true);
   }
-  return page;
 }
 
-/**
- * Exporte la liste, puis la réimporte. evicted : Android ferme l'application pendant que
- * l'on choisit le fichier. Il le fait parfois de lui-même : la page est donc relue.
- */
-async function files(page, label, extension, evicted) {
+/** Exporte la liste, puis la réimporte. evicted : Android ferme l'application pendant que l'on choisit le fichier. */
+async function files(label, extension, evicted) {
   step(`Export et import en ${extension}${evicted ? ', application fermée pendant le choix du fichier' : ''}`);
   await page("location.hash = '#/services'");
-  if (!await page("Boolean(document.getElementById('export-titre'))")) await press(page, 'Exporter');
-  await press(page, label);
+  if (!await page("Boolean(document.getElementById('export-titre'))")) await press('Exporter');
+  await press(label);
   await visible(/^Enregistrer$/i);
   await shot(`enregistrer-${extension}`);
   if (evicted) await evict();
   await touch(/^Enregistrer$/i);
   const name = await until('le fichier enregistré', async () => (await shell('ls /sdcard/Download')).split(/\s*\n/).find((f) => f.endsWith(`.${extension}`)));
   assert.match(await until('le contenu du fichier', () => shell(`cat "/sdcard/Download/${name}"`)), /tartempion\.fr/);
-  page = await attach();
 
-  const { services } = await api(page, 'GET', 'state');
-  await api(page, 'DELETE', `services/${services.find((s) => s.name === 'Netflix').id}`);
-  await press(page, 'Importer');
+  const { services } = await api('GET', 'state');
+  await api('DELETE', `services/${services.find((s) => s.name === 'Netflix').id}`);
+  await press('Importer');
   const exact = new RegExp(`^${name.replaceAll('.', '\\.')}$`); // l'aperçu porte aussi ce nom
   await visible(exact);
   await shot(`choisir-${extension}`);
   if (evicted) await evict();
   await touch(exact);
-  page = await attach();
-  await shows(page, `dans ${name}`);
-  await shot(`apercu-${extension}`, page);
-  await press(page, 'Importer 4');
-  await shows(page, '1 service ajouté');
-  await shot(`import-${extension}`, page);
-  return page;
+  await shows(`dans ${name}`);
+  await shot(`apercu-${extension}`, true);
+  await press('Importer 4');
+  await shows('1 service ajouté');
+  await shot(`import-${extension}`, true);
 }
 
-async function permissions(page) {
+async function permissions() {
   step("Réglages d'Android");
   await page("location.hash = '#/reglages'");
-  await press(page, 'Lever la limite');
+  await press('Lever la limite');
   await visible(/arrière-plan/);
   await shot('demande-batterie');
   await touch(/^Autoriser$/i);
-  await until('les vérifications sans limite', async () => (await allowed(page)).battery);
+  await until('les vérifications sans limite', async () => (await allowed()).battery);
 
-  assert.equal((await allowed(page)).unused, sdk < 31);
+  assert.equal((await allowed()).unused, sdk < 31);
   if (sdk >= 31) {
-    await press(page, 'Ouvrir la page');
+    await press('Ouvrir la page');
     await until("les paramètres d'Android", async () => await front() === 'com.android.settings');
     const option = /^(Gérer|Suspendre) .*inutilisée$/; // son nom dépend de la version d'Android
     await reach(option);
@@ -340,47 +335,45 @@ async function permissions(page) {
     console.log(`  Android nomme cette option « ${(await visible(option)).text} »`);
     await touch(option);
     await key('KEYCODE_BACK');
-    await until("la mise en pause évitée", async () => (await allowed(page)).unused);
+    await until("la mise en pause évitée", async () => (await allowed()).unused);
   }
   await until('des lignes à jour', () => page("document.querySelectorAll('.task[data-level=\"0\"]').length === 3"));
   await page("document.getElementById('arriere-plan').scrollIntoView()");
-  await shot('arriere-plan', page);
+  await shot('arriere-plan', true);
 }
 
-async function navigation(page) {
+async function navigation() {
   step('Retour, liens, rotation et thème sombre');
   await page("location.hash = '#/fiches'");
-  await shows(page, 'Fiches pratiques');
+  await shows('Fiches pratiques');
   await page("location.hash = '#/reglages'");
   await key('KEYCODE_BACK');
   await until('le retour aux fiches', () => page("location.hash === '#/fiches'"));
 
   await page("location.hash = '#/reglages'");
-  await press(page, 'Obtenir une clé');
+  await press('Obtenir une clé');
   await until('le navigateur du téléphone', async () => await front() !== APP);
-  await key('KEYCODE_BACK');
-  await until("le retour dans l'application", async () => await front() === APP);
+  await until("le retour dans l'application", async () => {
+    await key('KEYCODE_BACK'); // plusieurs fois, si le navigateur a suivi une redirection
+    await sleep(1500);
+    return await front() === APP;
+  });
 
   await shell('cmd uimode night yes');
-  const dark = await attach();
-  await until('la même page en sombre', () => dark("location.hash === '#/reglages' && matchMedia('(prefers-color-scheme: dark)').matches"));
-  await dark("location.hash = '#/'");
-  await shot('sombre', dark);
+  await until('la même page en sombre', () => page("location.hash === '#/reglages' && matchMedia('(prefers-color-scheme: dark)').matches"));
+  await page("location.hash = '#/'");
+  await shot('sombre', true);
   await shell('cmd uimode night no');
 }
 
 async function killed() {
   step('Moteur arrêté par Android');
-  const page = await attach();
   const before = await page('location.origin');
   await sleep(10_000);
   await shell('su 0 kill -9 $(pidof libvigifuite.so)');
-  const next = await until('un nouveau moteur', async () => {
-    const other = await attach();
-    return await other('location.origin') !== before && other;
-  });
-  await until('la page de nouveau en ordre', () => next("fetch('/api/state').then((r) => r.ok)"));
-  await api(next, 'PATCH', 'settings', { paused: true });
+  await until('un nouveau moteur', async () => await page('location.origin') !== before);
+  await until('la page de nouveau en ordre', () => page("fetch('/api/state').then((r) => r.ok)"));
+  await api('PATCH', 'settings', { paused: true });
   await until('la tâche annulée', async () => !await job());
 }
 
@@ -406,12 +399,12 @@ await adb('reverse', 'tcp:8790', 'tcp:8790');
 await adb('logcat', '-c').catch(() => {}); // parfois refusé par Android 8
 try {
   await first(modern);
-  let page = await closed(modern);
+  await closed(modern);
   if (modern) {
-    page = await files(page, 'Fichier VigiFuite', 'json', false);
-    page = await files(page, 'Tableur', 'csv', true);
-    await permissions(page);
-    await navigation(page);
+    await files('Fichier VigiFuite', 'json', false);
+    await files('Tableur', 'csv', true);
+    await permissions();
+    await navigation();
   }
   await killed();
   await final(modern);
