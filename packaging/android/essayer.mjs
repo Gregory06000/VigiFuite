@@ -82,7 +82,8 @@ async function explain() {
   await shot('echec').catch(() => {});
   const log = await adb('logcat', '-d', 'VigiFuite:V', 'AndroidRuntime:E', 'DEBUG:F', 'libc:F', 'chromium:E', '*:S').catch(() => '');
   console.log(log.split('\n').slice(-80).join('\n'));
-  for (const command of [`dumpsys activity processes ${APP} | grep -E "ProcessRecord|adj|State"`, `dumpsys jobscheduler ${APP}`, 'ps -A -o PID,ARGS | grep vigifuite']) {
+  console.log(`\nTâche planifiée : ${await job().catch((e) => e.message)}`);
+  for (const command of [`dumpsys jobscheduler ${APP} | grep -E "^ *(JOB|Registered|Recently|Service)|CheckService"`, `dumpsys activity processes ${APP} | grep -E "ProcessRecord|adj|State"`, 'ps -A -o PID,ARGS | grep vigifuite']) {
     console.log(`\n$ ${command}\n${(await shell(command).catch((e) => e.message)).split('\n').slice(0, 60).join('\n')}`);
   }
   await open();
@@ -123,7 +124,8 @@ const processes = async () => (await shell('ps -A -o ARGS')).split('\n');
 const engineRuns = async () => (await processes()).some((p) => p.includes('libvigifuite.so'));
 const appRuns = async () => (await processes()).some((p) => p.trim() === APP);
 const front = async () => /(?:mResumedActivity|topResumedActivity).*?(\S+)\/\S+ /.exec(await shell('dumpsys activity activities'))?.[1];
-const job = async () => (await shell(`dumpsys jobscheduler ${APP}`)).match(/Service: fr\.vigifuite\.app\/\.CheckService[\s\S]*?(?=\n\s*\n)/)?.[0];
+/** La vérification prévue. Android liste aussi, plus loin, les dernières tâches terminées. */
+const job = async () => (await shell(`dumpsys jobscheduler ${APP}`)).split('Recently completed')[0].match(/Service: fr\.vigifuite\.app\/\.CheckService[\s\S]*?(?=\n\s*\n)/)?.[0];
 /** Ferme l'application comme le fait Android quand la mémoire manque. */
 const evict = () => until("l'application fermée", async () => {
   await shell(`am kill --user 0 ${APP}`);
