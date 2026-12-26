@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mêmes couleurs que le haut de la page. -->
+    <color name="fond">#ffffff</color>
+    <color name="encre">#14202b</color>
+    <color name="icone">#eef3f1</color>
+    <color name="marque">#12344d</color>
+    <color name="navigation">#000000</color>
+    <bool name="clair">true</bool>
+    <style name="Systeme" parent="@android:style/Theme.Material.Light.NoActionBar"/>
+
+    <style name="VigiFuite" parent="Systeme">
+        <item name="android:colorAccent">#1d8f50</item>
+        <item name="android:colorPrimary">@color/marque</item>
+        <item name="android:navigationBarColor">@color/navigation</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:windowBackground">@drawable/ouverture</item>
+        <item name="android:windowLightNavigationBar">@bool/clair</item>
+        <item name="android:windowLightStatusBar">@bool/clair</item>
+        <item name="android:windowSplashScreenBackground">@color/fond</item>
+    </style>
+</resources>

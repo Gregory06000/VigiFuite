@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fond">#181d25</color>
+    <color name="encre">#eef2f5</color>
+    <bool name="clair">false</bool>
+    <style name="Systeme" parent="@android:style/Theme.Material.NoActionBar"/>
+</resources>

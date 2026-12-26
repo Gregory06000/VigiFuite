@@ -2,6 +2,7 @@
 // chaque service.
 
 import { app } from '../api.js';
+import { allowed, android, ask } from '../device.js';
 import { h } from '../dom.js';
 import { GUIDES } from '../guides.js';
 import { accounts, ago, lower, month, plural, sentence, span, until } from '../text.js';
@@ -71,7 +72,7 @@ function bulletin(alerts) {
           monitor.paused
             ? ['Surveillance en pause. ', h('button', { type: 'button', class: 'link', onclick: () => send('pause', 'PATCH', 'settings', { paused: false }) }, 'Reprendre')]
             : monitor.next && !monitor.running ? `Prochaine ${until(monitor.next)}.` : ''),
-        missed()),
+        missed(), blocked()),
       h('div', { class: 'bulletin-mark' }, mark(s.level))));
 }
 
@@ -80,6 +81,16 @@ function missed() {
   const source = app.state.sources.find((s) => s.enabled && s.missed && s.kind === 'tracker');
   return source && h('p', { class: 'small' }, `VigiFuite n’a pas pu suivre ${source.name} ${span(source.missed.from, source.missed.to)}. `,
     out(source.site, 'Parcourir ses dernières fuites'));
+}
+
+/** Dans l'application Android : ce qui empêcherait l'utilisateur d'être prévenu. */
+function blocked() {
+  if (!android) return null;
+  const ok = allowed();
+  if (!ok.notifications && app.state.settings.channels.some((c) => c.id === 'desktop' && c.enabled)) {
+    return h('p', { class: 'small' }, 'Android bloque les notifications de VigiFuite. ', h('button', { type: 'button', class: 'link', onclick: () => ask('notifications') }, 'Les autoriser'));
+  }
+  return !ok.unused && h('p', { class: 'small' }, 'Android arrêtera la surveillance si vous n’ouvrez pas VigiFuite pendant plusieurs mois. ', h('a', { href: '#/reglages' }, 'L’éviter'));
 }
 
 function figures(alerts) {

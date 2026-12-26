@@ -1,6 +1,7 @@
 // Premier lancement : choisir ses services en quelques clics.
 
 import { app, call } from '../api.js';
+import { allowed, android, ask } from '../device.js';
 import { h } from '../dom.js';
 import { plural } from '../text.js';
 import { busy, button, icon, run, send } from '../ui.js';
@@ -45,7 +46,10 @@ export function welcome() {
   ];
 }
 
-const start = () => send('welcomed', 'PATCH', 'settings', { welcomed: true });
+function start() {
+  if (android && !allowed().notifications) ask('notifications');
+  return send('welcomed', 'PATCH', 'settings', { welcomed: true });
+}
 
 function pick(name, domain, services, own) {
   const service = own ?? services.find((s) => s.domain === domain);

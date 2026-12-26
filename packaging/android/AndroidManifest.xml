@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.vigifuite.app">
+
+    <!-- D'Android 8.0 à Android 16. -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+
+    <!-- Interroger les sources et envoyer les messages choisis par l'utilisateur. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Attendre une connexion avant de vérifier, et reprendre après un redémarrage. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Prévenir d'une fuite. L'utilisateur donne son accord. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Proposer, dans les réglages, de lever la limite sur les vérifications. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+
+    <!-- extractNativeLibs : le moteur est un programme, Android doit le poser sur le disque. -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/sauvegarde"
+        android:enableOnBackInvokedCallback="true"
+        android:extractNativeLibs="true"
+        android:icon="@mipmap/icone"
+        android:label="VigiFuite"
+        android:networkSecurityConfig="@xml/reseau"
+        android:theme="@style/VigiFuite">
+
+        <!-- Le composant qui affiche les pages n'envoie ni statistiques ni adresses à Google. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false"/>
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|locale|layoutDirection|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".CheckService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+    </application>
+</manifest>

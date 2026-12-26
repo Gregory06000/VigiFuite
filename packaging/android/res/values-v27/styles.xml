@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Avant Android 8.1, les boutons du bas sont toujours blancs : la barre reste noire. -->
+<resources>
+    <color name="navigation">@color/fond</color>
+</resources>

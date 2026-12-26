@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La même goutte en une seule couleur, pour les notifications et les icônes à thème. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#ffffff"
+        android:fillType="evenOdd"
+        android:pathData="M32 3c11 13.4 21 25 21 37.2a21 21 0 0 1-42 0C11 28 21 16.4 32 3zM16.5 40.5C20.2 34.6 25.7 31.5 32 31.5s11.8 3.1 15.5 9c-3.7 5.9-9.2 9-15.5 9s-11.8-3.1-15.5-9zM26.4 40.5a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0-11.2 0z"/>
+</vector>

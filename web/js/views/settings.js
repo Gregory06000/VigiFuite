@@ -2,18 +2,20 @@
 
 import { app, call, forget, refresh } from '../api.js';
 import * as browser from '../browser.js';
+import { allowed, android, ask } from '../device.js';
 import { h } from '../dom.js';
 import { ago, day, duration, number, plural, span } from '../text.js';
-import { badge, busy, button, confirm, field, out, render, run, send, title, toast, toggle } from '../ui.js';
+import { badge, busy, button, confirm, field, mark, out, render, run, send, title, toast, toggle } from '../ui.js';
 import { phone } from './phone.js';
 
 const save = (key, body, success) => send(key, 'PATCH', 'settings', body, success);
 const locked = (id) => app.state.settings.locked.includes(id);
+const PAUSE = 'Suspendre l’activité de l’appli si inutilisée'; // nom de ce réglage d'Android
 const imposed = () => h('p', { class: 'note' }, 'Réglage fixé par une variable d’environnement au lancement de VigiFuite.');
 
 export function settings() {
   return h('div', { class: 'wrap page settings' }, title('Réglages'),
-    monitoring(), notifications(), section('telephone', 'Téléphone', phone()), hibp(), application(), about());
+    monitoring(), notifications(), android ? background() : section('telephone', 'Téléphone', phone()), hibp(), application(), about());
 }
 
 const section = (id, name, ...content) => h('section', { class: 'block', 'aria-labelledby': id, 'data-key': id }, h('h2', { id, tabindex: '-1' }, name), content);
@@ -26,7 +28,8 @@ function monitoring() {
     toggle({ id: 'actif', label: 'Vérifier automatiquement', help: s.paused ? 'La surveillance est en pause : vous ne serez pas prévenu.' : 'VigiFuite interroge les sources en tâche de fond.', checked: !s.paused, onchange: (v) => save('paused', { paused: !v }) }),
     h('div', { class: 'field' }, h('label', { for: 'intervalle' }, 'Fréquence'),
       h('select', { id: 'intervalle', onchange: (e) => save('interval', { interval: Number(e.target.value) }, 'Fréquence enregistrée.') },
-        [30, 60, 180, 360, 720, 1440].map((m) => h('option', { value: m, selected: m === s.interval }, `Toutes les ${duration(m)}`.replace('Toutes les heure', 'Toutes les heures'))))),
+        [30, 60, 180, 360, 720, 1440].map((m) => h('option', { value: m, selected: m === s.interval }, `Toutes les ${duration(m)}`.replace('Toutes les heure', 'Toutes les heures')))),
+      android && h('p', { class: 'help' }, 'Android choisit le moment exact, pour ménager la batterie.')),
     h('h3', null, 'Sources'),
     h('p', { class: 'help' }, 'VigiFuite télécharge leurs listes complètes et ne leur dit jamais quels services vous surveillez.'),
     h('ul', { class: 'sources' }, sources.map((src) => h('li', { 'data-key': src.id },
@@ -73,7 +76,11 @@ const enable = (c, id) => toggle({ id: `actif-${id}`, label: 'Activer ce canal',
 const test = (id) => button(busy(`test-${id}`) ? 'Envoi…' : 'Envoyer un essai', { class: 'button quiet', disabled: busy(`test-${id}`), onclick: () => send(`test-${id}`, 'POST', `channels/${id}/test`, undefined, 'Message d’essai envoyé.') });
 
 function desktop(c) {
-  if (c.available) return box(c, [enable(c, 'desktop'), h('div', { class: 'row' }, test('desktop'))]);
+  if (android && !allowed().notifications) {
+    return box({ ...c, name: 'Notification du téléphone', enabled: false },
+      [h('p', null, 'Android bloque les notifications de VigiFuite.'), h('div', { class: 'row' }, button('Les autoriser', { onclick: () => ask('notifications') }))]);
+  }
+  if (c.available) return box(android ? { ...c, name: 'Notification du téléphone' } : c, [enable(c, 'desktop'), h('div', { class: 'row' }, test('desktop'))]);
   return box({ ...c, name: 'Notification du navigateur', available: browser.available(), enabled: browser.enabled() }, browser.available()
     ? toggle({ id: 'navigateur', label: 'Afficher les notifications du navigateur', help: 'Elles n’arrivent que si cette page reste ouverte dans un onglet.', checked: browser.enabled(), onchange: (on) => run('browser', () => browser.enable(on)) })
     : h('p', null, 'Les notifications du système ne sont pas accessibles ici. Choisissez un autre canal ci-dessous.'));
@@ -160,6 +167,26 @@ function mail(c) {
   ]);
 }
 
+// --- Application Android ---
+
+function background() {
+  const ok = allowed();
+  const line = (what, name, done, missing, action) => h('li', { class: 'task', 'data-key': what, 'data-level': ok[what] ? 0 : 1 },
+    mark(ok[what] ? 0 : 1),
+    h('div', { class: 'task-text' }, h('h3', null, name), h('p', null, ok[what] ? done : missing)),
+    h('div', { class: 'task-actions' }, !ok[what] && button(action, { class: 'button quiet', onclick: () => ask(what) })));
+  return section('arriere-plan', 'Quand l’application est fermée',
+    h('p', null, 'VigiFuite continue de vérifier vos services et vous prévient, si Android le laisse faire.'),
+    h('ul', { class: 'tasks' },
+      line('notifications', 'Vous prévenir', 'Android affiche les notifications de VigiFuite.', 'Android bloque les notifications de VigiFuite.', 'Les autoriser'),
+      line('unused', 'Continuer sans limite de temps', 'VigiFuite restera actif même si vous ne l’ouvrez pas.',
+        `Android arrête les applications que vous n’ouvrez pas pendant plusieurs mois. Dans la page qui s’affiche, désactivez « ${PAUSE} ».`, 'Ouvrir la page'),
+      line('battery', 'Vérifier sans retard', 'Android n’espace pas les vérifications.', 'Pour ménager la batterie, Android peut espacer les vérifications, parfois jusqu’à une par jour.', 'Lever la limite')),
+    h('p', { class: 'small' }, ok.last ? `Dernière vérification en arrière-plan ${ago(ok.last)}.` : 'Aucune vérification en arrière-plan pour l’instant.'),
+    h('details', { 'data-key': 'marques' }, h('summary', null, 'Les vérifications s’arrêtent quand même ?'),
+      h('p', null, 'Certaines marques, comme Xiaomi, Huawei ou Samsung, ferment elles-mêmes les applications. Dans les paramètres du téléphone, cherchez « batterie » ou « démarrage automatique », et autorisez VigiFuite.')));
+}
+
 // --- Have I Been Pwned ---
 
 function hibp() {
@@ -196,6 +223,7 @@ const PROTECTION = {
   passphrase: 'Vos données sont chiffrées avec votre phrase secrète, demandée à chaque lancement.',
   dpapi: 'Vos données sont chiffrées. La clé est protégée par votre session Windows : le fichier est illisible sur un autre ordinateur.',
   keyfile: 'Vos données sont chiffrées. La clé est enregistrée dans un fichier à part, lisible par vous seul.',
+  keystore: 'Vos données sont chiffrées. La clé est protégée par ce téléphone : le fichier est illisible ailleurs.',
 };
 
 function application() {
