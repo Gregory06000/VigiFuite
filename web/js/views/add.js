@@ -46,6 +46,8 @@ async function submit(e) {
   e.preventDefault();
   const target = e.target;
   const name = form.name.trim();
+  clearTimeout(timer);
+  form.open = false;
   // Un nom identique à une suggestion désigne le même service.
   const known = form.domain ? null : form.list.find((s) => s.name.toLowerCase() === name.toLowerCase());
   const ok = await run('add', () => call('POST', 'services', { name, domain: form.domain || known?.domain || '', email: target.email?.value ?? '' }), ({ vague }) => added(name, vague));
@@ -55,6 +57,7 @@ async function submit(e) {
   Object.assign(form, { name: '', domain: '', list: [], open: false, active: -1 });
   if (target.email) target.email.value = email; // la même adresse sert souvent pour plusieurs services
   target.nom.focus();
+  render();
 }
 
 /** Formulaire d'ajout. withEmail affiche aussi le champ de l'adresse e-mail. */
