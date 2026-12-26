@@ -95,7 +95,7 @@ VigiFuite apparaît dans le menu de vos applications. L'installation se fait dan
 ### Android
 
 1. Sur le téléphone, téléchargez le fichier et ouvrez-le.
-2. Android demande d'autoriser votre navigateur à installer des applications. Acceptez, revenez en arrière, puis touchez **Installer**. Si Play Protect propose d'analyser l'application, acceptez aussi.
+2. Android demande d'autoriser votre navigateur à installer des applications. Acceptez, revenez en arrière, puis touchez **Installer**. Si Play Protect propose d'analyser l'application, acceptez aussi. Un Samsung récent peut refuser : la solution est dans le [dépannage](#dépannage).
 3. Ouvrez VigiFuite, choisissez vos services, puis touchez **Commencer la surveillance** et autorisez les notifications.
 
 L'application se suffit à elle-même : la surveillance continue quand vous la fermez, toutes les 3 heures environ. Pour qu'Android ne l'interrompe pas, suivez les trois lignes de la partie **Quand l'application est fermée**, dans **Réglages**.
@@ -320,6 +320,14 @@ Les secrets peuvent aussi être lus dans un fichier, comme les « secrets » d
 <summary><strong>Windows bloque VigiFuite sans proposer de continuer</strong></summary>
 
 Sur certains PC sous Windows 11, la protection « Smart App Control » refuse tout programme sans certificat, et Microsoft [ne prévoit pas d'exception](https://support.microsoft.com/fr-fr/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions). Ne la désactivez pas pour VigiFuite : utilisez plutôt [Docker](#docker).
+
+</details>
+
+<details>
+<summary><strong>Android refuse d'installer VigiFuite</strong></summary>
+
+- Samsung : le « Bloqueur automatique », actif d'origine sur les modèles récents, refuse ce qui ne vient pas d'une boutique d'applications. Désactivez-le dans **Paramètres**, **Sécurité et confidentialité**, **Bloqueur automatique**, installez VigiFuite, puis réactivez-le ([aide de Samsung](https://www.samsung.com/fr/support/mobile-devices/proteger-votre-appareil-mobile-samsung-galaxy-avec-le-bloqueur-automatique-de-samsung/)).
+- « Application non installée » : le téléphone contient déjà un VigiFuite signé avec une autre clé, par exemple une version d'essai. Exportez votre liste, désinstallez-le, puis recommencez.
 
 </details>
 
